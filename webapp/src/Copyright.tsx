@@ -1,4 +1,5 @@
 import { Link, Typography } from "@mui/material";
+import { version } from "../package.json";
 
 export function Copyright() {
   return (
@@ -10,7 +11,7 @@ export function Copyright() {
       {new Date().getFullYear()}
       {"."}
       <Typography variant="caption" marginLeft={2}>
-        v2.1.0
+        v{version}
       </Typography>
     </Typography>
   );
