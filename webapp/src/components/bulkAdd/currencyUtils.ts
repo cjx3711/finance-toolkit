@@ -13,7 +13,7 @@ export function convertToUSD(
 const RATES_CACHE: Map<string, number> = new Map();
 
 /**
- * Fetches exchange rates to USD from Frankfurter (https://api.frankfurter.app),
+ * Fetches exchange rates to USD from Frankfurter (https://api.frankfurter.dev),
  * a free API that does not require an API key.
  */
 export async function fetchRatesToUSD(
@@ -32,7 +32,7 @@ export async function fetchRatesToUSD(
   if (toFetch.length > 0) {
     try {
       const res = await fetch(
-        `https://api.frankfurter.app/latest?from=USD&to=${toFetch.join(",")}`
+        `https://api.frankfurter.dev/v1/latest?from=USD&to=${toFetch.join(",")}`
       );
       const data = await res.json();
       if (data.rates) {

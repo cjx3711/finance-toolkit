@@ -1,5 +1,6 @@
 import {
   Autocomplete,
+  Box,
   Button,
   Checkbox,
   IconButton,
@@ -15,7 +16,8 @@ import {
   Typography,
 } from "@mui/material";
 import EditIcon from "@mui/icons-material/Edit";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { fetchRatesToUSD, convertToUSD } from "../bulkAdd/currencyUtils";
 import { SplitwiseFriend } from "../../Friends";
 import { SwBulkAddAction } from "../../SplitwiseBulkAdd";
 import { SwBulkExpenseRow, SwCategory, SplitType } from "./splitwiseBulkAddTypes";
@@ -71,6 +73,44 @@ export function StepSwReview({
 
   const allSelected = rows.length > 0 && selectedIds.size === rows.length;
 
+  const selectedRows = useMemo(
+    () => rows.filter((r) => selectedIds.has(r._id)),
+    [rows, selectedIds]
+  );
+
+  const totalsByCurrency = useMemo(() => {
+    const allMap = new Map<string, number>();
+    for (const r of rows) {
+      allMap.set(r.currency, (allMap.get(r.currency) ?? 0) + r.amount);
+    }
+    const selMap = new Map<string, number>();
+    for (const r of selectedRows) {
+      selMap.set(r.currency, (selMap.get(r.currency) ?? 0) + r.amount);
+    }
+    return { all: allMap, selected: selMap };
+  }, [rows, selectedRows]);
+
+  const [ratesToUSD, setRatesToUSD] = useState<Map<string, number>>(new Map());
+
+  useEffect(() => {
+    const currencies = [...new Set(rows.map((r) => r.currency))];
+    if (currencies.length > 0) {
+      fetchRatesToUSD(currencies).then(setRatesToUSD);
+    }
+  }, [rows]);
+
+  const totalUSD = useMemo(() => {
+    let allTotal = 0;
+    let selTotal = 0;
+    for (const [curr, amt] of totalsByCurrency.all) {
+      allTotal += convertToUSD(amt, curr, ratesToUSD.get(curr.toUpperCase()) ?? 1);
+    }
+    for (const [curr, amt] of totalsByCurrency.selected) {
+      selTotal += convertToUSD(amt, curr, ratesToUSD.get(curr.toUpperCase()) ?? 1);
+    }
+    return { all: allTotal, selected: selTotal };
+  }, [totalsByCurrency, ratesToUSD]);
+
   const hasUnassigned = useMemo(() => {
     return Array.from(selectedIds).some((id) => {
       const row = rows.find((r) => r._id === id);
@@ -88,6 +128,32 @@ export function StepSwReview({
         friends={friends}
         dispatch={dispatch}
       />
+
+      <Box sx={{ p: 1.5, bgcolor: "action.hover", borderRadius: 1 }}>
+        <Typography variant="subtitle2" gutterBottom>
+          {selectedIds.size} of {rows.length} selected
+        </Typography>
+        <Stack direction="row" spacing={3} flexWrap="wrap">
+          {Array.from(totalsByCurrency.selected.entries()).map(([curr, amt]) => (
+            <Typography key={curr} variant="body2">
+              {curr}: {amt.toFixed(2)}
+              {curr !== "USD" && ratesToUSD.has(curr.toUpperCase()) && (
+                <Typography component="span" variant="body2" color="text.secondary">
+                  {" "}(~${convertToUSD(amt, curr, ratesToUSD.get(curr.toUpperCase()) ?? 1).toFixed(2)} USD)
+                </Typography>
+              )}
+            </Typography>
+          ))}
+        </Stack>
+        {ratesToUSD.size > 0 && (
+          <Typography variant="body2" sx={{ mt: 0.5, fontWeight: 500 }}>
+            Total (USD): ${totalUSD.selected.toFixed(2)}
+            <Typography component="span" variant="body2" color="text.secondary">
+              {" "}/ ${totalUSD.all.toFixed(2)} total
+            </Typography>
+          </Typography>
+        )}
+      </Box>
 
       <TableContainer>
         <Table size="small" stickyHeader>

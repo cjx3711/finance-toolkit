@@ -290,6 +290,7 @@ export function StepDuplicateCheck({
         matches={duplicateModalRow ? duplicateMatches.get(duplicateModalRow._id) ?? [] : []}
         categories={categories}
         allTags={allTags}
+        ratesToUSD={ratesLoaded}
       />
       <ExchangeRatesModal
         open={ratesModalOpen}

@@ -12,6 +12,7 @@ import {
 } from "@mui/material";
 import { BulkExpenseRow } from "./bulkAddTypes";
 import { ToshlCategory, ToshlExpense, ToshlTag } from "../../hooks/useAccounts";
+import { convertToUSD } from "./currencyUtils";
 
 interface DuplicateDetailsModalProps {
   open: boolean;
@@ -20,6 +21,7 @@ interface DuplicateDetailsModalProps {
   matches: ToshlExpense[];
   categories: ToshlCategory[];
   allTags: ToshlTag[];
+  ratesToUSD: Map<string, number> | null;
 }
 
 export function DuplicateDetailsModal({
@@ -29,6 +31,7 @@ export function DuplicateDetailsModal({
   matches,
   categories,
   allTags,
+  ratesToUSD,
 }: DuplicateDetailsModalProps) {
   if (!row) return null;
 
@@ -36,6 +39,30 @@ export function DuplicateDetailsModal({
     categories.find((c) => c.id === id)?.name ?? id;
   const tagNames = (ids: string[]) =>
     ids.map((id) => allTags.find((t) => t.id === id)?.name ?? id).join(", ");
+
+  const formatAmount = (amount: number, currencyCode: string) => {
+    const abs = Math.abs(amount);
+    if (!ratesToUSD || currencyCode.toUpperCase() === "USD") {
+      return abs.toFixed(2);
+    }
+    const rate = ratesToUSD.get(currencyCode.toUpperCase()) ?? 1;
+    const usd = convertToUSD(amount, currencyCode, rate);
+    return `${abs.toFixed(2)} (≈ ${usd.toFixed(2)} USD)`;
+  };
+
+  const formatExpAmount = (exp: ToshlExpense) => {
+    const abs = Math.abs(exp.amount);
+    if (!ratesToUSD || exp.currency.code.toUpperCase() === "USD") {
+      return abs.toFixed(2);
+    }
+    const rate =
+      ratesToUSD.get(exp.currency.code.toUpperCase()) ??
+      exp.currency.rate ??
+      exp.currency.main_rate ??
+      1;
+    const usd = convertToUSD(exp.amount, exp.currency.code, rate);
+    return `${abs.toFixed(2)} (≈ ${usd.toFixed(2)} USD)`;
+  };
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
@@ -57,7 +84,7 @@ export function DuplicateDetailsModal({
               <TableRow>
                 <TableCell>{row.date}</TableCell>
                 <TableCell>{row.description}</TableCell>
-                <TableCell align="right">{row.amount.toFixed(2)}</TableCell>
+                <TableCell align="right">{formatAmount(row.amount, row.currency)}</TableCell>
                 <TableCell>{row.currency}</TableCell>
                 <TableCell>{row.categoryDisplay}</TableCell>
               </TableRow>
@@ -82,7 +109,7 @@ export function DuplicateDetailsModal({
                   <TableCell>{exp.date}</TableCell>
                   <TableCell>{exp.desc}</TableCell>
                   <TableCell align="right">
-                    {Math.abs(exp.amount).toFixed(2)}
+                    {formatExpAmount(exp)}
                   </TableCell>
                   <TableCell>{exp.currency.code}</TableCell>
                   <TableCell>{categoryName(exp.category)}</TableCell>

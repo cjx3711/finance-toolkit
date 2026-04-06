@@ -259,6 +259,16 @@ export function StepSwSummary({
         </Alert>
       )}
 
+      {!submitResult && !submitting && rowsToSubmit.length === 0 && (
+        <Alert severity="warning">
+          No expenses ready to submit.
+          {rows.filter((r) => selectedIds.has(r._id) && r.categoryId !== null && r.friendId !== null && !duplicateCheckedIds.has(r._id)).length > 0 &&
+            " Some selected expenses were not confirmed in the duplicate check step."}
+          {rows.filter((r) => selectedIds.has(r._id) && (r.categoryId === null || r.friendId === null)).length > 0 &&
+            " Some selected expenses are missing a category or friend."}
+        </Alert>
+      )}
+
       <Stack direction="row" spacing={2}>
         {!submitResult && (
           <>

@@ -2,6 +2,7 @@ import {
   Alert,
   Box,
   Button,
+  Chip,
   LinearProgress,
   Stack,
   Table,
@@ -203,6 +204,7 @@ export function StepSummary({
               <TableCell align="right">Amount</TableCell>
               <TableCell>Currency</TableCell>
               <TableCell>Category</TableCell>
+              <TableCell>Tags</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
@@ -213,6 +215,15 @@ export function StepSummary({
                 <TableCell align="right">{row.amount.toFixed(2)}</TableCell>
                 <TableCell>{row.currency}</TableCell>
                 <TableCell>{row.categoryDisplay}</TableCell>
+                <TableCell>
+                  {row.tags.length > 0 && (
+                    <Stack direction="row" spacing={0.5} flexWrap="wrap">
+                      {row.tags.map((tag, idx) => (
+                        <Chip key={idx} label={tag.display} size="small" />
+                      ))}
+                    </Stack>
+                  )}
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -241,6 +252,22 @@ export function StepSummary({
         <Alert severity="info">
           {unprocessedRows.length} expense(s) were not processed (unselected or
           failed duplicate check).
+        </Alert>
+      )}
+
+      {!submitResult && !submitting && rowsToSubmit.length === 0 && (
+        <Alert severity="warning">
+          No expenses ready to submit.
+          {rows.filter((r) => selectedIds.has(r._id) && r.categoryId !== null && !duplicateCheckedIds.has(r._id)).length > 0 &&
+            " Some selected expenses were not confirmed in the duplicate check step."}
+          {rows.filter((r) => selectedIds.has(r._id) && r.categoryId === null).length > 0 &&
+            " Some selected expenses are missing a category."}
+        </Alert>
+      )}
+
+      {!submitResult && !submitting && !bulkAddTag && (
+        <Alert severity="error">
+          Please configure the Bulk Add tag in Settings before submitting.
         </Alert>
       )}
 
