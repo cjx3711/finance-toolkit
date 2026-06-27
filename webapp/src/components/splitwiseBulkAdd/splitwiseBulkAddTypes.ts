@@ -65,11 +65,27 @@ export type SwSplitShares = {
   friendOwedShare: string;
 };
 
+// Canonical 2-decimal cost. Both the `cost` field sent to Splitwise and the
+// owed/paid shares must derive from this same rounded value, or Splitwise
+// rejects the expense ("owed shares differ from total cost").
+export function formatCost(amount: number): string {
+  return (Math.round(amount * 100) / 100).toFixed(2);
+}
+
 export function computeSplitShares(
-  row: SwBulkExpenseRow
+  row: Pick<
+    SwBulkExpenseRow,
+    "amount" | "splitType" | "customPayer" | "myShares" | "theirShares"
+  >
 ): SwSplitShares {
-  const cost = row.amount;
+  // Round the cost to cents first so the shares we derive add up to exactly the
+  // same `cost` that gets sent to Splitwise (see formatCost).
+  const cost = Math.round(row.amount * 100) / 100;
   const fmt = (n: number) => n.toFixed(2);
+  // Splitwise rejects an expense whose owed shares don't sum to the cost. Round
+  // one share and assign the other the exact remainder so they always balance.
+  const remainder = (whole: number, part: number) =>
+    Math.round((whole - part) * 100) / 100;
 
   switch (row.splitType) {
     case "they_owe_me_all":
@@ -86,20 +102,24 @@ export function computeSplitShares(
         friendPaidShare: fmt(cost),
         friendOwedShare: fmt(0),
       };
-    case "i_paid_50_50":
+    case "i_paid_50_50": {
+      const meOwed = Math.round((cost / 2) * 100) / 100;
       return {
         mePaidShare: fmt(cost),
-        meOwedShare: fmt(cost / 2),
+        meOwedShare: fmt(meOwed),
         friendPaidShare: fmt(0),
-        friendOwedShare: fmt(cost / 2),
+        friendOwedShare: fmt(remainder(cost, meOwed)),
       };
-    case "they_paid_50_50":
+    }
+    case "they_paid_50_50": {
+      const meOwed = Math.round((cost / 2) * 100) / 100;
       return {
         mePaidShare: fmt(0),
-        meOwedShare: fmt(cost / 2),
+        meOwedShare: fmt(meOwed),
         friendPaidShare: fmt(cost),
-        friendOwedShare: fmt(cost / 2),
+        friendOwedShare: fmt(remainder(cost, meOwed)),
       };
+    }
     case "custom": {
       const total = row.myShares + row.theirShares;
       if (total <= 0) {
@@ -110,8 +130,8 @@ export function computeSplitShares(
           friendOwedShare: fmt(0),
         };
       }
-      const myOwed = (cost * row.myShares) / total;
-      const theirOwed = (cost * row.theirShares) / total;
+      const myOwed = Math.round(((cost * row.myShares) / total) * 100) / 100;
+      const theirOwed = remainder(cost, myOwed);
       if (row.customPayer === "me") {
         return {
           mePaidShare: fmt(cost),

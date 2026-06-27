@@ -1,7 +1,7 @@
 {
   "name": "splitwise-to-toshl",
   "private": true,
-  "version": "2.2.0",
+  "version": "2.3.0",
   "type": "module",
   "scripts": {
     "dev": "node_modules/.bin/concurrently \"yarn dev:client\" \"yarn dev:server\"",

@@ -18,6 +18,7 @@ import {
 import SwapHorizIcon from "@mui/icons-material/SwapHoriz";
 import PlaylistAddIcon from "@mui/icons-material/PlaylistAdd";
 import GroupAddIcon from "@mui/icons-material/GroupAdd";
+import SyncAltIcon from "@mui/icons-material/SyncAlt";
 import { AccountState, useUserAccounts } from "./hooks/useAccounts";
 
 function Home() {
@@ -130,6 +131,32 @@ function Home() {
 
       {/* Tool cards */}
       <Grid container spacing={3} justifyContent="center">
+        {/* Card 0 — Combined Add to Toshl + Splitwise */}
+        <Grid item xs={12} sm={6}>
+          <Card variant="outlined" sx={{ height: "100%", borderColor: "primary.main" }}>
+            <CardContent>
+              <Stack direction="row" alignItems="center" spacing={1} mb={1}>
+                <SyncAltIcon color="primary" fontSize="large" />
+                <Typography variant="h6">Add to Toshl + Splitwise</Typography>
+              </Stack>
+              <Typography variant="body2" color="text.secondary">
+                Paste one CSV, mark which expenses are shared, and add them to
+                Toshl and Splitwise in a single pass — shared rows create the
+                Splitwise expense and a matching Toshl entry for your share.
+              </Typography>
+            </CardContent>
+            <CardActions sx={{ px: 2, pb: 2 }}>
+              <Button
+                variant="contained"
+                size="small"
+                disabled={!accountsReady}
+                onClick={() => navigate("/combined-add")}>
+                Open Tool
+              </Button>
+            </CardActions>
+          </Card>
+        </Grid>
+
         {/* Card 1 — Splitwise to Toshl */}
         <Grid item xs={12} sm={6}>
           <Card variant="outlined" sx={{ height: "100%" }}>

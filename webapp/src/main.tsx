@@ -17,6 +17,7 @@ import { ThemeModeProvider, useThemeMode } from "./hooks/useThemeMode.tsx";
 import { Settings } from "./Settings.tsx";
 import { BulkAdd } from "./BulkAdd.tsx";
 import { SplitwiseBulkAdd } from "./SplitwiseBulkAdd.tsx";
+import { CombinedAdd } from "./CombinedAdd.tsx";
 import About from "./About.tsx";
 
 const router = createBrowserRouter([
@@ -47,6 +48,10 @@ const router = createBrowserRouter([
   {
     path: "/splitwise-bulk-add",
     element: <SplitwiseBulkAdd />,
+  },
+  {
+    path: "/combined-add",
+    element: <CombinedAdd />,
   },
   {
     path: "*",

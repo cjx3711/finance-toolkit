@@ -14,7 +14,11 @@ import {
 } from "@mui/material";
 import { useCallback, useMemo, useState } from "react";
 import { SwBulkAddAction } from "../../SplitwiseBulkAdd";
-import { SwBulkExpenseRow, computeSplitShares } from "./splitwiseBulkAddTypes";
+import {
+  SwBulkExpenseRow,
+  computeSplitShares,
+  formatCost,
+} from "./splitwiseBulkAddTypes";
 import { useUserAccounts } from "../../hooks/useAccounts";
 
 function swRowsToCsv(rows: SwBulkExpenseRow[]): string {
@@ -110,7 +114,7 @@ export function StepSwSummary({
       const shares = computeSplitShares(row);
 
       const body = {
-        cost: row.amount.toFixed(2),
+        cost: formatCost(row.amount),
         description: row.description,
         date: `${row.date}T00:00:00Z`,
         currency_code: row.currency,
