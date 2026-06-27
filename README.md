@@ -96,6 +96,29 @@ Delete the tar file
 
 ## On the server
 
+### Recommended: use the update script
+
+The server has a helper script at `/root/projects/splitwise-to-toshl/update_splitwise_to_toshl.sh`
+that performs the whole swap for you: it stops and removes the existing
+container, loads the freshly uploaded `splitwise-to-toshl.tar`, and starts a new
+container on port 5544.
+
+After uploading the tar (see above), SSH into the server and run:
+
+```
+cd /root/projects/splitwise-to-toshl
+./update_splitwise_to_toshl.sh
+```
+
+Then verify it's running:
+
+```
+docker ps --filter name=splitwise-to-toshl
+curl -s -o /dev/null -w "%{http_code}\n" http://localhost:5544/
+```
+
+### Manual steps
+
 Optional: Check if an existing container is running
 `docker ps`
 
