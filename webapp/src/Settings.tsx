@@ -73,7 +73,7 @@ export function Settings() {
         <Typography variant="body2" color="text.secondary">
           Mint one in SplitSmart under{" "}
           <Link
-            href="https://splitsmart.cjx3711.com/app/settings"
+            href="https://splitsmart.cjx3711.com/app/settings/tokens"
             target="_blank"
             rel="noopener noreferrer">
             Settings → API tokens
