@@ -294,13 +294,18 @@ export function Friend() {
 
         expensesRef.current = normalisedExpenseArray;
 
-        const latestExpense = normalisedExpenseArray.reduce(
-          (prev, current) => (prev.date > current.date ? prev : current)
+        // A page can legitimately be empty - past the last page, or a friend
+        // whose only shared rows are settle-ups, which is_payment=0 filters
+        // out. reduce with no initial value throws on an empty array, and the
+        // Toshl scan already treats an empty date as "nothing to check".
+        const latestExpenseDate = normalisedExpenseArray.reduce(
+          (latest, e) => (e.date > latest ? e.date : latest),
+          ""
         );
         dispatch({
           type: "SET_EXPENSES",
           expenses: normalisedExpenseArray,
-          latestExpenseDate: latestExpense.date,
+          latestExpenseDate,
         });
       })
       .catch((err) => {
