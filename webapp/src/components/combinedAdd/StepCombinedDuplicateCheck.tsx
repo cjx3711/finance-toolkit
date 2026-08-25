@@ -15,24 +15,32 @@ import {
 } from "@mui/material";
 import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import { useCallback, useEffect, useState } from "react";
-import { ToshlCategory, ToshlExpense, ToshlTag } from "../../hooks/useAccounts";
+import {
+  ToshlCategory,
+  ToshlExpense,
+  ToshlTag,
+  useUserAccounts,
+} from "../../hooks/useAccounts";
 import { CombinedAddAction } from "../../CombinedAdd";
 import { CombinedRow } from "./combinedAddTypes";
 import {
-  SplitwiseExpense,
-  SwBulkExpenseRow,
-} from "../splitwiseBulkAdd/splitwiseBulkAddTypes";
+  SplitSmartExpense,
+  SsBulkExpenseRow,
+} from "../splitsmartBulkAdd/splitsmartBulkAddTypes";
 import { BulkExpenseRow } from "../bulkAdd/bulkAddTypes";
 import { fetchRatesToUSD, findDuplicates } from "../bulkAdd/currencyUtils";
+import { decimalsFor, fromMinorNumber,
+  formatAmount,
+} from "../../currencyMinor";
 import { DuplicateDetailsModal } from "../bulkAdd/DuplicateDetailsModal";
-import { SwDuplicateDetailsModal } from "../splitwiseBulkAdd/SwDuplicateDetailsModal";
+import { SsDuplicateDetailsModal } from "../splitsmartBulkAdd/SsDuplicateDetailsModal";
 import { ExchangeRatesModal } from "../bulkAdd/ExchangeRatesModal";
 
 interface StepCombinedDuplicateCheckProps {
   rows: CombinedRow[];
   duplicateCheckedIds: Set<string>;
   toshlDuplicateMatches: Map<string, ToshlExpense[]>;
-  swDuplicateMatches: Map<string, SplitwiseExpense[]>;
+  ssDuplicateMatches: Map<string, SplitSmartExpense[]>;
   isLoadingDuplicates: boolean;
   duplicateCheckComplete: boolean;
   categories: ToshlCategory[];
@@ -48,7 +56,7 @@ function addDays(dateStr: string, days: number): string {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// Adapters so we can reuse the Toshl/Splitwise duplicate utilities and modals.
+// Adapters so we can reuse the Toshl/SplitSmart duplicate utilities and modals.
 function toBulkRow(r: CombinedRow): BulkExpenseRow {
   return {
     _id: r._id,
@@ -63,15 +71,15 @@ function toBulkRow(r: CombinedRow): BulkExpenseRow {
   };
 }
 
-function toSwRow(r: CombinedRow): SwBulkExpenseRow {
+function toSsRow(r: CombinedRow): SsBulkExpenseRow {
   return {
     _id: r._id,
     date: r.date,
     description: r.description,
     amount: r.amount,
     currency: r.currency,
-    categoryId: r.swCategoryId,
-    categoryDisplay: r.swCategoryDisplay,
+    categoryId: r.ssCategoryId,
+    categoryDisplay: r.ssCategoryDisplay,
     friendId: r.friendId,
     friendDisplay: r.friendDisplay,
     splitType: r.splitType,
@@ -85,15 +93,16 @@ export function StepCombinedDuplicateCheck({
   rows,
   duplicateCheckedIds,
   toshlDuplicateMatches,
-  swDuplicateMatches,
+  ssDuplicateMatches,
   isLoadingDuplicates,
   duplicateCheckComplete,
   categories,
   allTags,
   dispatch,
 }: StepCombinedDuplicateCheckProps) {
+  const { currencyDecimals } = useUserAccounts();
   const [toshlModalRow, setToshlModalRow] = useState<CombinedRow | null>(null);
-  const [swModalRow, setSwModalRow] = useState<CombinedRow | null>(null);
+  const [ssModalRow, setSsModalRow] = useState<CombinedRow | null>(null);
   const [ratesModalOpen, setRatesModalOpen] = useState(false);
   const [ratesStatus, setRatesStatus] = useState<
     "idle" | "loading" | "loaded" | "error"
@@ -116,8 +125,8 @@ export function StepCombinedDuplicateCheck({
     dispatch({ type: "SET_DUPLICATE_CHECK_LOADING", loading: true });
 
     const toshlAPIKey = localStorage.getItem("toshlAPIKey");
-    const splitwiseAPIKey = localStorage.getItem("splitwiseAPIKey");
-    const swRows = rows.filter((r) => r.splitwiseEnabled);
+    const splitsmartAPIKey = localStorage.getItem("splitsmartAPIKey");
+    const ssRows = rows.filter((r) => r.splitsmartEnabled);
 
     try {
       // --- Fetch existing Toshl entries (all rows) ---
@@ -137,28 +146,30 @@ export function StepCombinedDuplicateCheck({
         existingToshl = Array.isArray(data) ? data : [];
       }
 
-      // --- Fetch existing Splitwise expenses (only if needed) ---
-      let existingSw: SplitwiseExpense[] = [];
-      if (splitwiseAPIKey && swRows.length > 0) {
+      // --- Fetch existing SplitSmart expenses (only if needed) ---
+      let existingSs: SplitSmartExpense[] = [];
+      if (splitsmartAPIKey && ssRows.length > 0) {
         const res = await fetch(
-          `/api/splitwise/v3.0/get_expenses?dated_after=${minDate}&dated_before=${maxDate}&limit=500`,
+          // is_payment=0: a settle-up is not spending, so it can never be a
+          // duplicate of a bill being added.
+          `/api/splitsmart/expenses?dated_after=${minDate}&dated_before=${maxDate}&is_payment=0&limit=500`,
           {
             method: "GET",
             headers: {
               "Content-Type": "application/json",
-              Authorization: `Bearer ${splitwiseAPIKey}`,
+              Authorization: `Bearer ${splitsmartAPIKey}`,
             },
           }
         );
         const data = await res.json();
-        existingSw = Array.isArray(data.expenses) ? data.expenses : [];
+        existingSs = Array.isArray(data.expenses) ? data.expenses : [];
       }
 
       const currencies = [
         ...new Set([
           ...rows.map((r) => r.currency),
           ...existingToshl.map((e) => e.currency.code),
-          ...existingSw.map((e) => e.currency_code),
+          ...existingSs.map((e) => e.currency_code),
         ]),
       ];
       setRatesStatus("loading");
@@ -178,28 +189,31 @@ export function StepCombinedDuplicateCheck({
         if (dups.length > 0) toshlMatches.set(row._id, dups);
       }
 
-      const swMatches = new Map<string, SplitwiseExpense[]>();
-      for (const row of swRows) {
+      const ssMatches = new Map<string, SplitSmartExpense[]>();
+      for (const row of ssRows) {
         const rowDate = new Date(row.date).getTime();
         const rowRate = ratesToUSD.get(row.currency.toUpperCase()) ?? 1;
         const rowAmountUSD = row.amount * rowRate;
-        const dups = existingSw.filter((exp) => {
+        const dups = existingSs.filter((exp) => {
           const expDate = new Date(exp.date).getTime();
           const daysDiff = Math.abs(rowDate - expDate) / DAY_MS;
           if (daysDiff > 2) return false;
-          const expCost = parseFloat(exp.cost);
+          const expCost = fromMinorNumber(
+            exp.cost_minor,
+            decimalsFor(exp.currency_code, currencyDecimals)
+          );
           const expRate = ratesToUSD.get(exp.currency_code.toUpperCase()) ?? 1;
           const expAmountUSD = expCost * expRate;
           const maxAmt = Math.max(rowAmountUSD, expAmountUSD, 0.01);
           return Math.abs(rowAmountUSD - expAmountUSD) / maxAmt <= 0.1;
         });
-        if (dups.length > 0) swMatches.set(row._id, dups);
+        if (dups.length > 0) ssMatches.set(row._id, dups);
       }
 
       dispatch({
         type: "SET_DUPLICATE_MATCHES",
         toshl: toshlMatches,
-        sw: swMatches,
+        ss: ssMatches,
       });
       dispatch({ type: "SELECT_ALL_DUPLICATES" });
     } catch (err) {
@@ -208,7 +222,7 @@ export function StepCombinedDuplicateCheck({
       dispatch({ type: "SET_DUPLICATE_CHECK_LOADING", loading: false });
       dispatch({ type: "SET_DUPLICATE_CHECK_COMPLETE" });
     }
-  }, [rows, dispatch]);
+  }, [rows, dispatch, currencyDecimals]);
 
   useEffect(() => {
     if (rows.length > 0 && !duplicateCheckComplete && !isLoadingDuplicates) {
@@ -244,7 +258,7 @@ export function StepCombinedDuplicateCheck({
           <Stack direction="row" alignItems="center" spacing={1} flexWrap="wrap">
             <Typography variant="body2">
               Expenses within 10% amount and 2 days are flagged in Toshl (all
-              rows) and Splitwise (shared rows). Review any warnings before
+              rows) and SplitSmart (shared rows). Review any warnings before
               continuing.
             </Typography>
             <Button
@@ -279,13 +293,13 @@ export function StepCombinedDuplicateCheck({
               <TableCell align="right">Amount</TableCell>
               <TableCell>Destination</TableCell>
               <TableCell>Toshl dup</TableCell>
-              <TableCell>Splitwise dup</TableCell>
+              <TableCell>SplitSmart dup</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
             {rows.map((row) => {
               const toshlMatches = toshlDuplicateMatches.get(row._id) ?? [];
-              const swMatches = swDuplicateMatches.get(row._id) ?? [];
+              const ssMatches = ssDuplicateMatches.get(row._id) ?? [];
               return (
                 <TableRow key={row._id} hover>
                   <TableCell padding="checkbox">
@@ -302,10 +316,11 @@ export function StepCombinedDuplicateCheck({
                   <TableCell sx={{ whiteSpace: "nowrap" }}>{row.date}</TableCell>
                   <TableCell>{row.description}</TableCell>
                   <TableCell align="right">
-                    {row.amount.toFixed(2)} {row.currency}
+                    {formatAmount(row.amount, row.currency, currencyDecimals)}{" "}
+                    {row.currency}
                   </TableCell>
                   <TableCell>
-                    {row.splitwiseEnabled ? "Toshl + Splitwise" : "Toshl"}
+                    {row.splitsmartEnabled ? "Toshl + SplitSmart" : "Toshl"}
                   </TableCell>
                   <TableCell>
                     {toshlMatches.length > 0 ? (
@@ -328,21 +343,21 @@ export function StepCombinedDuplicateCheck({
                     )}
                   </TableCell>
                   <TableCell>
-                    {!row.splitwiseEnabled ? (
+                    {!row.splitsmartEnabled ? (
                       <Typography variant="body2" color="text.disabled">
                         n/a
                       </Typography>
-                    ) : swMatches.length > 0 ? (
+                    ) : ssMatches.length > 0 ? (
                       <Stack direction="row" alignItems="center" spacing={0.5}>
                         <IconButton
                           size="small"
                           color="warning"
-                          onClick={() => setSwModalRow(row)}
-                          aria-label={`${swMatches.length} possible Splitwise duplicate(s)`}>
+                          onClick={() => setSsModalRow(row)}
+                          aria-label={`${ssMatches.length} possible SplitSmart duplicate(s)`}>
                           <WarningAmberIcon />
                         </IconButton>
                         <Typography variant="caption" color="text.secondary">
-                          {swMatches.length}
+                          {ssMatches.length}
                         </Typography>
                       </Stack>
                     ) : (
@@ -382,11 +397,11 @@ export function StepCombinedDuplicateCheck({
         allTags={allTags}
         ratesToUSD={ratesLoaded}
       />
-      <SwDuplicateDetailsModal
-        open={swModalRow !== null}
-        onClose={() => setSwModalRow(null)}
-        row={swModalRow ? toSwRow(swModalRow) : null}
-        matches={swModalRow ? swDuplicateMatches.get(swModalRow._id) ?? [] : []}
+      <SsDuplicateDetailsModal
+        open={ssModalRow !== null}
+        onClose={() => setSsModalRow(null)}
+        row={ssModalRow ? toSsRow(ssModalRow) : null}
+        matches={ssModalRow ? ssDuplicateMatches.get(ssModalRow._id) ?? [] : []}
       />
       <ExchangeRatesModal
         open={ratesModalOpen}

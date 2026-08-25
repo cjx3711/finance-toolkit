@@ -23,11 +23,10 @@ function About() {
               entry on a Windows Mobile phone and eventually moved to Toshl.
             </Typography>
             <Typography variant="body1" color="text.secondary">
-              Then there's Splitwise. I use it to track debts with friends. The
-              problem is that my "personal" expense tracking needs to include my
-              share of what I pay in Splitwise, so it couldn't really be
-              automated. For years, I manually copied entries from Splitwise to
-              Toshl.
+              Then there's splitting bills with friends. The problem is that my
+              "personal" expense tracking needs to include my share of what I
+              pay in a shared-expense app, so it couldn't really be automated.
+              For years, I manually copied those entries into Toshl by hand.
             </Typography>
           </Box>
 
@@ -37,16 +36,15 @@ function About() {
             </Typography>
             <Typography variant="body1" color="text.secondary" paragraph>
               Around 2019, I decided to automate this. I wrote a CLI python
-              script to sync Splitwise to Toshl. It turned a hours of manual
-              data entry into about 30 minutes of work a month. In 2024, a
-              Python update broke the original script. Instead of fixing it, I
-              recoded the whole thing as a web app.
+              script to pull my share of each shared expense into Toshl. It
+              turned hours of manual data entry into about 30 minutes of work a
+              month. In 2024, a Python update broke the original script. Instead
+              of fixing it, I recoded the whole thing as a web app.
             </Typography>
 
             <Typography variant="body1" color="text.secondary" paragraph>
-              Unfortunately, this only solved the syncing between Splitwise and
-              Toshl, it didn't solve the data entry part which was entirely
-              manual.
+              Unfortunately, this only solved the syncing, it didn't solve the
+              data entry part, which was still entirely manual.
             </Typography>
 
             <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
@@ -74,17 +72,17 @@ function About() {
             <Typography variant="body1" color="text.secondary" paragraph>
               The biggest improvement is with data entry, something that was
               still a manual process before this update. There are new tools to
-              bulk import into Splitwise and Toshl, which were built to
+              bulk import into SplitSmart and Toshl, which were built to
               complement existing consumer AI services. I'd use those to take
               screenshots, or otherwise unstructured data into a standardised
-              CSV, then the importers will let me get them into splitwise /
-              toshl while still giving me full control over exactly what goes
+              CSV, then the importers will let me get them into SplitSmart /
+              Toshl while still giving me full control over exactly what goes
               in.
             </Typography>
 
             <Typography variant="body1" color="text.secondary" paragraph>
-              The original Splitwise to Toshl tool continues to exist to sync
-              between the two services.
+              The original sync tool continues to exist, now pointed at
+              SplitSmart.
             </Typography>
           </Box>
 
@@ -93,10 +91,18 @@ function About() {
               The Future?
             </Typography>
             <Typography variant="body1" color="text.secondary" paragraph>
-              I'm aware this whole thing hinges on Splitwise and Toshl
-              continuing to exist and with so much custom tooling, at this point
-              I might as well just vibe-code a custom solution to manage debts
-              and expenses.
+              I was aware this whole thing hinged on other people's services
+              continuing to exist, and that with so much custom tooling I might
+              as well just vibe-code my own solution to manage debts and
+              expenses. Then the shared-expense app I used put its API behind a
+              paywall, so I did exactly that: this toolkit now talks to{" "}
+              <Link
+                href="https://splitsmart.cjx3711.com"
+                target="_blank"
+                rel="noopener noreferrer">
+                SplitSmart
+              </Link>
+              , which I own. Toshl is the remaining dependency.
             </Typography>
             <Typography variant="body1" color="text.secondary" paragraph>
               Alternatively, why not just ask Claude to fully automate this?

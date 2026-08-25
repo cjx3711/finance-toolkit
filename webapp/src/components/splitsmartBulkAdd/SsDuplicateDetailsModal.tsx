@@ -10,21 +10,24 @@ import {
   TableRow,
   Typography,
 } from "@mui/material";
-import { SplitwiseExpense, SwBulkExpenseRow } from "./splitwiseBulkAddTypes";
+import { SplitSmartExpense, SsBulkExpenseRow } from "./splitsmartBulkAddTypes";
+import { decimalsFor, fromMinor } from "../../currencyMinor";
+import { useUserAccounts } from "../../hooks/useAccounts";
 
-interface SwDuplicateDetailsModalProps {
+interface SsDuplicateDetailsModalProps {
   open: boolean;
   onClose: () => void;
-  row: SwBulkExpenseRow | null;
-  matches: SplitwiseExpense[];
+  row: SsBulkExpenseRow | null;
+  matches: SplitSmartExpense[];
 }
 
-export function SwDuplicateDetailsModal({
+export function SsDuplicateDetailsModal({
   open,
   onClose,
   row,
   matches,
-}: SwDuplicateDetailsModalProps) {
+}: SsDuplicateDetailsModalProps) {
+  const { currencyDecimals } = useUserAccounts();
   if (!row) return null;
 
   return (
@@ -55,7 +58,7 @@ export function SwDuplicateDetailsModal({
           </Table>
 
           <Typography variant="subtitle2">
-            Existing expenses in Splitwise
+            Existing expenses in SplitSmart
           </Typography>
           <Table size="small">
             <TableHead>
@@ -72,7 +75,10 @@ export function SwDuplicateDetailsModal({
                   <TableCell>{exp.date.slice(0, 10)}</TableCell>
                   <TableCell>{exp.description}</TableCell>
                   <TableCell align="right">
-                    {parseFloat(exp.cost).toFixed(2)}
+                    {fromMinor(
+                      exp.cost_minor,
+                      decimalsFor(exp.currency_code, currencyDecimals)
+                    )}
                   </TableCell>
                   <TableCell>{exp.currency_code}</TableCell>
                 </TableRow>

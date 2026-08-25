@@ -15,19 +15,21 @@ import {
 } from "@mui/material";
 import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import { useCallback, useEffect, useState } from "react";
-import { SwBulkAddAction } from "../../SplitwiseBulkAdd";
-import { SplitwiseExpense, SwBulkExpenseRow } from "./splitwiseBulkAddTypes";
+import { SsBulkAddAction } from "../../SplitSmartBulkAdd";
+import { SplitSmartExpense, SsBulkExpenseRow } from "./splitsmartBulkAddTypes";
 import { fetchRatesToUSD } from "../bulkAdd/currencyUtils";
-import { SwDuplicateDetailsModal } from "./SwDuplicateDetailsModal";
+import { decimalsFor, fromMinorNumber } from "../../currencyMinor";
+import { useUserAccounts } from "../../hooks/useAccounts";
+import { SsDuplicateDetailsModal } from "./SsDuplicateDetailsModal";
 import { ExchangeRatesModal } from "../bulkAdd/ExchangeRatesModal";
 
-interface StepSwDuplicateCheckProps {
-  rows: SwBulkExpenseRow[];
+interface StepSsDuplicateCheckProps {
+  rows: SsBulkExpenseRow[];
   duplicateCheckedIds: Set<string>;
-  duplicateMatches: Map<string, SplitwiseExpense[]>;
+  duplicateMatches: Map<string, SplitSmartExpense[]>;
   isLoadingDuplicates: boolean;
   duplicateCheckComplete: boolean;
-  dispatch: React.Dispatch<SwBulkAddAction>;
+  dispatch: React.Dispatch<SsBulkAddAction>;
 }
 
 function addDays(dateStr: string, days: number): string {
@@ -38,25 +40,26 @@ function addDays(dateStr: string, days: number): string {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export function StepSwDuplicateCheck({
+export function StepSsDuplicateCheck({
   rows,
   duplicateCheckedIds,
   duplicateMatches,
   isLoadingDuplicates,
   duplicateCheckComplete,
   dispatch,
-}: StepSwDuplicateCheckProps) {
+}: StepSsDuplicateCheckProps) {
+  const { currencyDecimals } = useUserAccounts();
   const [ratesStatus, setRatesStatus] = useState<
     "idle" | "loading" | "loaded" | "error"
   >("idle");
   const [ratesLoaded, setRatesLoaded] = useState<Map<string, number> | null>(null);
   const [ratesModalOpen, setRatesModalOpen] = useState(false);
-  const [detailsRow, setDetailsRow] = useState<SwBulkExpenseRow | null>(null);
+  const [detailsRow, setDetailsRow] = useState<SsBulkExpenseRow | null>(null);
 
   const runDuplicateCheck = useCallback(async () => {
     if (rows.length === 0) {
-      dispatch({ type: "SW_SET_DUPLICATE_CHECK_LOADING", loading: false });
-      dispatch({ type: "SW_SET_DUPLICATE_CHECK_COMPLETE" });
+      dispatch({ type: "SS_SET_DUPLICATE_CHECK_LOADING", loading: false });
+      dispatch({ type: "SS_SET_DUPLICATE_CHECK_COMPLETE" });
       return;
     }
 
@@ -64,28 +67,30 @@ export function StepSwDuplicateCheck({
     const minDate = addDays(dates[0], -2);
     const maxDate = addDays(dates[dates.length - 1], 2);
 
-    dispatch({ type: "SW_SET_DUPLICATE_CHECK_LOADING", loading: true });
+    dispatch({ type: "SS_SET_DUPLICATE_CHECK_LOADING", loading: true });
 
-    const splitwiseAPIKey = localStorage.getItem("splitwiseAPIKey");
-    if (!splitwiseAPIKey) {
-      dispatch({ type: "SW_SET_DUPLICATE_CHECK_LOADING", loading: false });
-      dispatch({ type: "SW_SET_DUPLICATE_CHECK_COMPLETE" });
+    const splitsmartAPIKey = localStorage.getItem("splitsmartAPIKey");
+    if (!splitsmartAPIKey) {
+      dispatch({ type: "SS_SET_DUPLICATE_CHECK_LOADING", loading: false });
+      dispatch({ type: "SS_SET_DUPLICATE_CHECK_COMPLETE" });
       return;
     }
 
     try {
       const res = await fetch(
-        `/api/splitwise/v3.0/get_expenses?dated_after=${minDate}&dated_before=${maxDate}&limit=500`,
+        // is_payment=0: a settle-up is not spending, so it can never be a
+        // duplicate of a bill being added.
+        `/api/splitsmart/expenses?dated_after=${minDate}&dated_before=${maxDate}&is_payment=0&limit=500`,
         {
           method: "GET",
           headers: {
             "Content-Type": "application/json",
-            Authorization: `Bearer ${splitwiseAPIKey}`,
+            Authorization: `Bearer ${splitsmartAPIKey}`,
           },
         }
       );
       const data = await res.json();
-      const existingExpenses: SplitwiseExpense[] = Array.isArray(data.expenses)
+      const existingExpenses: SplitSmartExpense[] = Array.isArray(data.expenses)
         ? data.expenses
         : [];
 
@@ -107,7 +112,7 @@ export function StepSwDuplicateCheck({
         ratesToUSD = new Map(currencies.map((c) => [c.toUpperCase(), 1]));
       }
 
-      const matches = new Map<string, SplitwiseExpense[]>();
+      const matches = new Map<string, SplitSmartExpense[]>();
       for (const row of rows) {
         const rowDate = new Date(row.date).getTime();
         const rowRate = ratesToUSD.get(row.currency.toUpperCase()) ?? 1;
@@ -118,7 +123,10 @@ export function StepSwDuplicateCheck({
           const daysDiff = Math.abs(rowDate - expDate) / DAY_MS;
           if (daysDiff > 2) return false;
 
-          const expCost = parseFloat(exp.cost);
+          const expCost = fromMinorNumber(
+            exp.cost_minor,
+            decimalsFor(exp.currency_code, currencyDecimals)
+          );
           const expRate =
             ratesToUSD.get(exp.currency_code.toUpperCase()) ?? 1;
           const expAmountUSD = expCost * expRate;
@@ -132,15 +140,15 @@ export function StepSwDuplicateCheck({
         }
       }
 
-      dispatch({ type: "SW_SET_DUPLICATE_MATCHES", matches });
-      dispatch({ type: "SW_SELECT_ALL_DUPLICATES" });
+      dispatch({ type: "SS_SET_DUPLICATE_MATCHES", matches });
+      dispatch({ type: "SS_SELECT_ALL_DUPLICATES" });
     } catch (err) {
       console.error("Duplicate check failed:", err);
     } finally {
-      dispatch({ type: "SW_SET_DUPLICATE_CHECK_LOADING", loading: false });
-      dispatch({ type: "SW_SET_DUPLICATE_CHECK_COMPLETE" });
+      dispatch({ type: "SS_SET_DUPLICATE_CHECK_LOADING", loading: false });
+      dispatch({ type: "SS_SET_DUPLICATE_CHECK_COMPLETE" });
     }
-  }, [rows, dispatch]);
+  }, [rows, dispatch, currencyDecimals]);
 
   useEffect(() => {
     if (rows.length > 0 && !duplicateCheckComplete && !isLoadingDuplicates) {
@@ -157,7 +165,7 @@ export function StepSwDuplicateCheck({
         <Alert severity="info">
           No rows selected. Go back and select the rows you want to add.
         </Alert>
-        <Button onClick={() => dispatch({ type: "SW_SET_STEP", step: 1 })}>
+        <Button onClick={() => dispatch({ type: "SS_SET_STEP", step: 1 })}>
           Back
         </Button>
       </Stack>
@@ -169,7 +177,7 @@ export function StepSwDuplicateCheck({
       {isLoadingDuplicates && (
         <Alert severity="info" icon={<CircularProgress size={20} />}>
           <Typography variant="body2">
-            Checking for duplicates in Splitwise…
+            Checking for duplicates in SplitSmart…
           </Typography>
         </Alert>
       )}
@@ -202,8 +210,8 @@ export function StepSwDuplicateCheck({
                   onChange={() =>
                     dispatch({
                       type: allChecked
-                        ? "SW_DESELECT_ALL_DUPLICATES"
-                        : "SW_SELECT_ALL_DUPLICATES",
+                        ? "SS_DESELECT_ALL_DUPLICATES"
+                        : "SS_SELECT_ALL_DUPLICATES",
                     })
                   }
                 />
@@ -227,7 +235,7 @@ export function StepSwDuplicateCheck({
                       checked={duplicateCheckedIds.has(row._id)}
                       onChange={() =>
                         dispatch({
-                          type: "SW_TOGGLE_DUPLICATE_CHECKED",
+                          type: "SS_TOGGLE_DUPLICATE_CHECKED",
                           id: row._id,
                         })
                       }
@@ -273,17 +281,17 @@ export function StepSwDuplicateCheck({
       </TableContainer>
 
       <Stack direction="row" spacing={2}>
-        <Button onClick={() => dispatch({ type: "SW_SET_STEP", step: 1 })}>
+        <Button onClick={() => dispatch({ type: "SS_SET_STEP", step: 1 })}>
           Back
         </Button>
         <Button
           variant="contained"
-          onClick={() => dispatch({ type: "SW_SET_STEP", step: 3 })}>
+          onClick={() => dispatch({ type: "SS_SET_STEP", step: 3 })}>
           Continue
         </Button>
       </Stack>
 
-      <SwDuplicateDetailsModal
+      <SsDuplicateDetailsModal
         open={detailsRow !== null}
         onClose={() => setDetailsRow(null)}
         row={detailsRow}

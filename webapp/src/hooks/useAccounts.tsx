@@ -5,11 +5,29 @@ import React, {
   useMemo,
   useState,
 } from "react";
+import {
+  fetchCurrencyDecimals,
+  type CurrencyDecimals,
+} from "../currencyMinor";
+
+/**
+ * The Splitwise-era key. Read once so an existing install does not look
+ * broken, then dropped: the value is a Splitwise token that SplitSmart will
+ * not accept, so the right outcome is the empty "add a token" state rather
+ * than a dead credential that fails on every call.
+ */
+const LEGACY_API_KEY = "splitwiseAPIKey";
+
+function migrateLegacyApiKey() {
+  if (localStorage.getItem(LEGACY_API_KEY) !== null) {
+    localStorage.removeItem(LEGACY_API_KEY);
+  }
+}
 
 // Define the shape of your context state
 type UserAccounts = {
-  splitwise: {
-    id: number;
+  splitsmart: {
+    id: string;
     email: string;
   };
   toshl: {
@@ -52,7 +70,8 @@ export type ToshlExpense = {
   completed: boolean;
   deleted: boolean;
   extra: {
-    expense_id?: number;
+    /** A SplitSmart ULID, or a Splitwise integer on entries synced before the port. */
+    expense_id?: string | number;
     friends?: string[];
   };
 };
@@ -76,6 +95,8 @@ type UserAccountsContextType = {
   totalCategories: number;
   categories: ToshlCategory[];
   allTags: ToshlTag[];
+  /** SplitSmart currency code -> decimal_places. See currencyMinor.ts. */
+  currencyDecimals: CurrencyDecimals;
 };
 
 // Create the context
@@ -88,8 +109,8 @@ export const UserAccountsProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
   const [userAccounts, setUserAccounts] = useState<UserAccounts>({
-    splitwise: {
-      id: 0,
+    splitsmart: {
+      id: "",
       email: "",
     },
     toshl: {
@@ -107,22 +128,27 @@ export const UserAccountsProvider: React.FC<{ children: React.ReactNode }> = ({
     localStorage.getItem("bulkAddTag") || ""
   );
 
+  const [currencyDecimals, setCurrencyDecimals] = useState<CurrencyDecimals>(
+    new Map()
+  );
+
   const [accountState, setAccountState] = useState<AccountState>(
     AccountState.UNSET
   );
 
   const loadUserAccounts = useCallback(async (): Promise<boolean> => {
-    const splitwiseAPIKey = localStorage.getItem("splitwiseAPIKey");
+    migrateLegacyApiKey();
+    const splitsmartAPIKey = localStorage.getItem("splitsmartAPIKey");
     const toshlAPIKey = localStorage.getItem("toshlAPIKey");
 
-    if (splitwiseAPIKey && toshlAPIKey) {
+    if (splitsmartAPIKey && toshlAPIKey) {
       setAccountState(AccountState.LOADING);
 
-      const fetchSplitwiseUser = fetch(`/api/splitwise/v3.0/get_current_user`, {
+      const fetchSplitSmartUser = fetch(`/api/splitsmart/auth/me`, {
         method: "GET",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${splitwiseAPIKey}`,
+          Authorization: `Bearer ${splitsmartAPIKey}`,
         },
       }).then((response) => response.json());
 
@@ -151,9 +177,9 @@ export const UserAccountsProvider: React.FC<{ children: React.ReactNode }> = ({
       }).then((response) => response.json());
 
       try {
-        const [splitwiseUser, toshlUser, toshlCategories, toshlTags] =
+        const [splitsmartUser, toshlUser, toshlCategories, toshlTags] =
           await Promise.all([
-            fetchSplitwiseUser,
+            fetchSplitSmartUser,
             fetchToshlUser,
             fetchToshlCategories,
             fetchToshlTags,
@@ -161,8 +187,8 @@ export const UserAccountsProvider: React.FC<{ children: React.ReactNode }> = ({
 
         // Check if these are valid
         if (
-          !splitwiseUser?.user?.id ||
-          !splitwiseUser?.user?.email ||
+          !splitsmartUser?.user?.id ||
+          !splitsmartUser?.user?.email ||
           !toshlUser?.id ||
           !toshlUser?.email
         ) {
@@ -172,9 +198,9 @@ export const UserAccountsProvider: React.FC<{ children: React.ReactNode }> = ({
 
         setUserAccounts((prev) => ({
           ...prev,
-          splitwise: {
-            id: splitwiseUser.user.id,
-            email: splitwiseUser.user.email,
+          splitsmart: {
+            id: splitsmartUser.user.id,
+            email: splitsmartUser.user.email,
           },
           toshl: {
             id: toshlUser.id,
@@ -208,6 +234,10 @@ export const UserAccountsProvider: React.FC<{ children: React.ReactNode }> = ({
           }
         });
         setTags(filteredTags);
+
+        // Money is minor units, so the decimal places are not optional detail.
+        // Fetched after the credential check so an invalid token fails fast.
+        setCurrencyDecimals(await fetchCurrencyDecimals(splitsmartAPIKey));
       } catch (e) {
         console.error(e);
         setAccountState(AccountState.INVALID);
@@ -279,6 +309,7 @@ export const UserAccountsProvider: React.FC<{ children: React.ReactNode }> = ({
     setBulkAddTag,
     bulkAddTag,
     allTags,
+    currencyDecimals,
   };
 
   return (

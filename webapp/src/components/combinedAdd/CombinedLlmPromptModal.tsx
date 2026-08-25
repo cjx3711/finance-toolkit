@@ -12,14 +12,14 @@ import {
 import { useMemo, useState } from "react";
 import { ToshlCategory, ToshlTag } from "../../hooks/useAccounts";
 import { normalizeName } from "../bulkAdd/bulkAddTypes";
-import { SwCategory } from "../splitwiseBulkAdd/splitwiseBulkAddTypes";
+import { SsCategory } from "../splitsmartBulkAdd/splitsmartBulkAddTypes";
 
 interface CombinedLlmPromptModalProps {
   open: boolean;
   onClose: () => void;
   categories: ToshlCategory[];
   allTags: ToshlTag[];
-  swCategories: SwCategory[];
+  ssCategories: SsCategory[];
 }
 
 export function CombinedLlmPromptModal({
@@ -27,7 +27,7 @@ export function CombinedLlmPromptModal({
   onClose,
   categories,
   allTags,
-  swCategories,
+  ssCategories,
 }: CombinedLlmPromptModalProps) {
   const [includeTags, setIncludeTags] = useState(true);
 
@@ -36,13 +36,13 @@ export function CombinedLlmPromptModal({
       .map((c) => `  ${normalizeName(c.name)}`)
       .join("\n");
     const tagList = allTags.map((t) => `  ${normalizeName(t.name)}`).join("\n");
-    const swCategoryList = swCategories
+    const ssCategoryList = ssCategories
       .map((c) => `  ${normalizeName(c.name)}`)
       .join("\n");
 
     let prompt = `Convert my expense data into the following CSV format. Output ONLY the CSV with a header row, no other text.
 
-Columns: date,description,amount,currency,category,tags,sw_category
+Columns: date,description,amount,currency,category,tags,ss_category
 
 Rules:
 - date: YYYY-MM-DD format
@@ -51,7 +51,7 @@ Rules:
 - currency: 3-letter code (e.g. SGD, USD). Default to SGD if not specified.
 - category: the Toshl category — one of the values listed under "Toshl categories" below (use snake_case names exactly)
 - tags: pipe-separated (|) Toshl tags from the list below. Leave empty if none apply.
-- sw_category: the best matching Splitwise category — one of the values listed under "Splitwise categories" below (use snake_case names exactly). Always provide this for every row so it is ready if the expense is later marked as shared.
+- ss_category: the best matching SplitSmart category — one of the values listed under "SplitSmart categories" below (use snake_case names exactly). Always provide this for every row so it is ready if the expense is later marked as shared.
 
 Toshl categories:
 ${categoryList}`;
@@ -65,18 +65,18 @@ ${tagList}`;
 
     prompt += `
 
-Splitwise categories:
-${swCategoryList}`;
+SplitSmart categories:
+${ssCategoryList}`;
 
     prompt += `
 
 Example output:
-date,description,amount,currency,category,tags,sw_category
+date,description,amount,currency,category,tags,ss_category
 2024-01-15,Dinner at restaurant,42.50,SGD,food_drinks,eating_out|restaurants,dining_out
 2024-01-16,Grab ride,12.00,SGD,transport,grab,transportation`;
 
     return prompt;
-  }, [categories, allTags, swCategories, includeTags]);
+  }, [categories, allTags, ssCategories, includeTags]);
 
   const handleCopy = () => {
     navigator.clipboard.writeText(promptText);

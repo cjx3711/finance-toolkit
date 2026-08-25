@@ -1,7 +1,7 @@
 {
-  "name": "splitwise-to-toshl",
+  "name": "finance-toolkit",
   "private": true,
-  "version": "2.3.0",
+  "version": "3.0.0",
   "type": "module",
   "scripts": {
     "dev": "node_modules/.bin/concurrently \"yarn dev:client\" \"yarn dev:server\"",
@@ -10,12 +10,12 @@
     "build": "tsc && vite build",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
     "preview": "vite preview",
-    "docker:build": "yarn build && docker build -t splitwise-to-toshl .",
-    "docker:buildx": "yarn build && docker buildx build --platform linux/amd64 -t splitwise-to-toshl . --load",
-    "docker:run": "docker run --name splitwise-to-toshl -d -p 5544:5544 splitwise-to-toshl",
-    "docker:save": "docker save -o splitwise-to-toshl.tar splitwise-to-toshl",
-    "docker:rsync": "rsync -avzP splitwise-to-toshl.tar user@your-server.com:/root/projects/splitwise-to-toshl/splitwise-to-toshl.tar",
-    "delete-tar": "rm splitwise-to-toshl.tar",
+    "docker:build": "yarn build && docker build -t finance-toolkit .",
+    "docker:buildx": "yarn build && docker buildx build --platform linux/amd64 -t finance-toolkit . --load",
+    "docker:run": "docker run --name finance-toolkit -d -p 5544:5544 finance-toolkit",
+    "docker:save": "docker save -o finance-toolkit.tar finance-toolkit",
+    "docker:rsync": "rsync -avzP finance-toolkit.tar root@cjx3711.com:/root/projects/finance-toolkit/finance-toolkit.tar",
+    "delete-tar": "rm finance-toolkit.tar",
     "docker:buildx:upload": "yarn docker:buildx && yarn docker:save && yarn docker:rsync && yarn delete-tar"
   },
   "dependencies": {

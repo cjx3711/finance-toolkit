@@ -10,8 +10,8 @@ import {
 } from "@mui/material";
 import { useMemo } from "react";
 import { ToshlCategory, ToshlTag } from "../../hooks/useAccounts";
-import { SplitwiseFriend } from "../../Friends";
-import { SwCategory, SplitType } from "../splitwiseBulkAdd/splitwiseBulkAddTypes";
+import { friendName, SplitSmartFriend } from "../../splitsmartApi";
+import { SsCategory, SplitType } from "../splitsmartBulkAdd/splitsmartBulkAddTypes";
 import { CombinedAddAction } from "../../CombinedAdd";
 import { CombinedRow } from "./combinedAddTypes";
 
@@ -21,8 +21,8 @@ interface CombinedActionToolbarProps {
   selectedIds: Set<string>;
   categories: ToshlCategory[];
   allTags: ToshlTag[];
-  swCategories: SwCategory[];
-  friends: SplitwiseFriend[];
+  ssCategories: SsCategory[];
+  friends: SplitSmartFriend[];
   dispatch: React.Dispatch<CombinedAddAction>;
 }
 
@@ -34,10 +34,10 @@ const SPLIT_OPTIONS: { value: SplitType; label: string }[] = [
 ];
 
 function rowsToCsv(rows: CombinedRow[]): string {
-  const header = "date,description,amount,currency,category,tags,sw_category";
+  const header = "date,description,amount,currency,category,tags,ss_category";
   const lines = rows.map((r) => {
     const tags = r.tags.map((t) => t.display).join("|");
-    return `${r.date},${r.description},${r.amount},${r.currency},${r.toshlCategoryDisplay},${tags},${r.swCategoryDisplay}`;
+    return `${r.date},${r.description},${r.amount},${r.currency},${r.toshlCategoryDisplay},${tags},${r.ssCategoryDisplay}`;
   });
   return [header, ...lines].join("\n");
 }
@@ -48,7 +48,7 @@ export function CombinedActionToolbar({
   selectedIds,
   categories,
   allTags,
-  swCategories,
+  ssCategories,
   friends,
   dispatch,
 }: CombinedActionToolbarProps) {
@@ -62,20 +62,20 @@ export function CombinedActionToolbar({
     [allTags]
   );
 
-  const swCategoryOptions = useMemo(
+  const ssCategoryOptions = useMemo(
     () =>
-      swCategories.map((c) => ({
+      ssCategories.map((c) => ({
         id: c.id,
         label: c.parentName ? `${c.parentName} › ${c.name}` : c.name,
       })),
-    [swCategories]
+    [ssCategories]
   );
 
   const friendOptions = useMemo(
     () =>
       friends.map((f) => ({
-        id: Number(f.id),
-        label: [f.first_name, f.last_name].filter(Boolean).join(" "),
+        id: f.id,
+        label: friendName(f),
       })),
     [friends]
   );
@@ -143,7 +143,7 @@ export function CombinedActionToolbar({
 
         <Divider />
 
-        {/* Splitwise bulk controls */}
+        {/* SplitSmart bulk controls */}
         <Stack
           direction="row"
           spacing={2}
@@ -154,14 +154,14 @@ export function CombinedActionToolbar({
             variant="overline"
             color="text.secondary"
             sx={{ minWidth: 70 }}>
-            Splitwise
+            SplitSmart
           </Typography>
           <Button
             size="small"
             variant="outlined"
             disabled={noneSelected}
             onClick={() =>
-              dispatch({ type: "BULK_SET_SPLITWISE", enabled: true })
+              dispatch({ type: "BULK_SET_SPLITSMART", enabled: true })
             }>
             Enable for selected
           </Button>
@@ -170,7 +170,7 @@ export function CombinedActionToolbar({
             variant="outlined"
             disabled={noneSelected}
             onClick={() =>
-              dispatch({ type: "BULK_SET_SPLITWISE", enabled: false })
+              dispatch({ type: "BULK_SET_SPLITSMART", enabled: false })
             }>
             Disable for selected
           </Button>
@@ -215,14 +215,14 @@ export function CombinedActionToolbar({
           </TextField>
           <Autocomplete
             size="small"
-            options={swCategoryOptions}
+            options={ssCategoryOptions}
             getOptionLabel={(o) => o.label}
             sx={{ minWidth: 200 }}
             disabled={noneSelected}
             onChange={(_, value) => {
               if (value) {
                 dispatch({
-                  type: "BULK_SET_SW_CATEGORY",
+                  type: "BULK_SET_SS_CATEGORY",
                   categoryId: value.id,
                   categoryDisplay: value.label,
                 });

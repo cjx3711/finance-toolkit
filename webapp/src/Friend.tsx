@@ -9,7 +9,7 @@ import {
   Switch,
   Typography,
 } from "@mui/material";
-import { useCallback, useEffect, useReducer, useRef } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   AccountState,
@@ -19,13 +19,15 @@ import {
 
 import { AddExpenseForm } from "./components/AddExpenseForm";
 import { Expense, ExpenseListItem } from "./components/ExpenseListItem";
-import { SplitwiseFriend } from "./Friends";
+import { friendName, SplitSmartFriend } from "./splitsmartApi";
+import { SplitSmartExpense } from "./components/splitsmartBulkAdd/splitsmartBulkAddTypes";
+import { decimalsFor, fromMinor, fromMinorNumber } from "./currencyMinor";
 import { format, subDays } from "date-fns";
 
 // --- State & Reducer ---
 
 type State = {
-  friend: SplitwiseFriend | null;
+  friend: SplitSmartFriend | null;
   expenses: Expense[];
   latestExpenseDate: string | null;
   existingEntriesOnToshl: ToshlExpense[];
@@ -37,7 +39,7 @@ type State = {
 };
 
 type Action =
-  | { type: "SET_FRIEND"; friend: SplitwiseFriend }
+  | { type: "SET_FRIEND"; friend: SplitSmartFriend }
   | { type: "PAGE_FETCH_STARTED" }
   | { type: "SET_EXPENSES"; expenses: Expense[]; latestExpenseDate: string }
   | { type: "TOSHL_CHECK_STARTED" }
@@ -160,8 +162,17 @@ export function Friend() {
   // without making it a dependency (which would cause a re-run on every render).
   const expensesRef = useRef<Expense[]>([]);
 
-  const { userAccounts, accountState, loadUserAccounts, selectedTag } =
-    useUserAccounts();
+  const {
+    userAccounts,
+    accountState,
+    loadUserAccounts,
+    selectedTag,
+    currencyDecimals,
+  } = useUserAccounts();
+  // Expense `shares` carry user ids only, so names for the "friends" field on
+  // a Toshl entry come from here. A friend screen can show group expenses, so
+  // the whole related-people list is needed, not just this one friend.
+  const [namesById, setNamesById] = useState<Map<string, string>>(new Map());
   const navigate = useNavigate();
 
   // Effect: redirect to home if accounts are not configured
@@ -176,41 +187,66 @@ export function Friend() {
     checkUserAccount();
   }, [accountState, loadUserAccounts, navigate]);
 
-  // Effect: fetch friend details and expenses for the current page
+  // Effect: build the id -> name map used to label who was on each expense
   useEffect(() => {
-    if (friendId === undefined) return;
-
     const controller = new AbortController();
-    const splitwiseAPIKey = localStorage.getItem("splitwiseAPIKey");
-
-    dispatch({ type: "PAGE_FETCH_STARTED" });
-    expensesRef.current = [];
-
-    fetch(`/api/splitwise/v3.0/get_friend/${friendId}`, {
+    fetch("/api/splitsmart/friends", {
       method: "GET",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${splitwiseAPIKey}`,
+        Authorization: `Bearer ${localStorage.getItem("splitsmartAPIKey")}`,
       },
       signal: controller.signal,
     })
       .then((res) => res.json())
       .then((data) => {
-        dispatch({ type: "SET_FRIEND", friend: data.friend as SplitwiseFriend });
+        const names = new Map<string, string>();
+        ((data.friends ?? []) as SplitSmartFriend[]).forEach((f) => {
+          names.set(f.id, friendName(f));
+        });
+        setNamesById(names);
+      })
+      .catch((err) => {
+        if (err.name !== "AbortError") console.error(err);
+      });
+    return () => controller.abort();
+  }, []);
+
+  // Effect: fetch friend details and expenses for the current page
+  useEffect(() => {
+    if (friendId === undefined) return;
+
+    const controller = new AbortController();
+    const splitsmartAPIKey = localStorage.getItem("splitsmartAPIKey");
+
+    dispatch({ type: "PAGE_FETCH_STARTED" });
+    expensesRef.current = [];
+
+    fetch(`/api/splitsmart/friends/${friendId}`, {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${splitsmartAPIKey}`,
+      },
+      signal: controller.signal,
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        dispatch({ type: "SET_FRIEND", friend: data.friend as SplitSmartFriend });
       })
       .catch((err) => {
         if (err.name !== "AbortError") console.error(err);
       });
 
     fetch(
-      `/api/splitwise/v3.0/get_expenses?friend_id=${friendId}&limit=${count}&offset=${
+      `/api/splitsmart/expenses?friend_id=${friendId}&is_payment=0&limit=${count}&offset=${
         page * count
       }`,
       {
         method: "GET",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${splitwiseAPIKey}`,
+          Authorization: `Bearer ${splitsmartAPIKey}`,
         },
         signal: controller.signal,
       }
@@ -219,37 +255,34 @@ export function Friend() {
       .then((data) => {
         if (controller.signal.aborted) return;
 
-        const expensesArr = data.expenses;
+        // Soft-deleted rows never reach the client, so there is no deleted_at
+        // to skip here the way the Splitwise list needed.
+        const expensesArr: SplitSmartExpense[] = data.expenses ?? [];
         const normalisedExpenseArray: Expense[] = [];
         for (const e of expensesArr) {
-          if (e.deleted_at) continue;
+          const decimals = decimalsFor(e.currency_code, currencyDecimals);
+          const myShare = e.shares.find(
+            (s) => s.user_id === userAccounts.splitsmart.id
+          );
+
           const expense: Expense = {
             id: e.id,
-            category: e.category.name,
+            splitwiseId: e.splitwise_id,
+            category: e.category_name ?? "",
             description: e.description,
             currency: e.currency_code,
-            total_amount: parseFloat(e.cost),
+            total_amount: fromMinorNumber(e.cost_minor, decimals),
             date: e.date.split("T")[0],
-            share_amount: 0,
-            friends: [],
+            // Everyone on the bill except me, by name. `shares` carries ids
+            // only, so the names come from the friends list.
+            friends: e.shares
+              .filter((s) => s.user_id !== userAccounts.splitsmart.id)
+              .map((s) => namesById.get(s.user_id) ?? s.user_id),
+            share_amount: myShare
+              ? fromMinorNumber(myShare.owed_share_minor, decimals)
+              : 0,
             involved: false,
           };
-
-          const expenseUsers = e.users;
-          for (const eu of expenseUsers) {
-            if (eu.user.id != userAccounts.splitwise.id) {
-              const fullName = [eu.user.first_name, eu.user.last_name]
-                .filter(Boolean)
-                .join(" ");
-              expense.friends.push(fullName);
-            }
-          }
-          for (const eu of expenseUsers) {
-            if (eu.user_id == userAccounts.splitwise.id) {
-              expense.share_amount = parseFloat(eu.owed_share);
-              break;
-            }
-          }
 
           if (expense.share_amount > 0) {
             expense.involved = true;
@@ -273,7 +306,14 @@ export function Friend() {
       });
 
     return () => controller.abort();
-  }, [count, friendId, page, userAccounts.splitwise.id]);
+  }, [
+    count,
+    friendId,
+    page,
+    userAccounts.splitsmart.id,
+    currencyDecimals,
+    namesById,
+  ]);
 
   // Effect: scan Toshl for existing entries covering all expenses on the current page,
   // stepping backwards in 100-day windows until the earliest expense date is covered.
@@ -344,8 +384,15 @@ export function Friend() {
   const checkIfExpenseExistsOnToshl = useCallback(
     (expense: Expense | null) => {
       if (!existingEntriesOnToshl || !expense) return false;
-      return existingEntriesOnToshl.some(
-        (e) => `${e.extra.expense_id}` === `${expense.id}`
+      // Entries synced before the port to SplitSmart carry a Splitwise
+      // integer here, not a ULID, so both are worth checking. Without the
+      // second test every one of those would look unsynced and be re-added.
+      const seen = new Set(
+        existingEntriesOnToshl.map((e) => `${e.extra.expense_id}`)
+      );
+      return (
+        seen.has(expense.id) ||
+        (expense.splitwiseId !== null && seen.has(`${expense.splitwiseId}`))
       );
     },
     [existingEntriesOnToshl]
@@ -356,10 +403,10 @@ export function Friend() {
       {friend ? (
         <Box>
           <Typography variant="h2" component="h1">
-            {[friend.first_name, friend.last_name].filter(Boolean).join(", ")}
+            {friendName(friend)}
           </Typography>
           <Typography variant="h5" component="h2" gutterBottom>
-            {friend.balance[0]?.amount && friend.balance[0]?.amount > 0 && (
+            {friend.balances.length > 0 && (
               <Box
                 component="span"
                 sx={{
@@ -367,9 +414,13 @@ export function Friend() {
                   marginLeft: "0.5rem",
                 }}>
                 (
-                {friend.balance
+                {friend.balances
                   .map(
-                    (balance) => `${balance.amount} ${balance.currency_code}`
+                    (balance) =>
+                      `${fromMinor(
+                        balance.amountMinor,
+                        decimalsFor(balance.currencyCode, currencyDecimals)
+                      )} ${balance.currencyCode}`
                   )
                   .join(", ")}
                 )

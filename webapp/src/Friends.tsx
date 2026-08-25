@@ -11,16 +11,8 @@ import {
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AccountState, useUserAccounts } from "./hooks/useAccounts";
-
-export type SplitwiseFriend = {
-  id: string;
-  first_name: string;
-  last_name: string;
-  balance: {
-    amount: number;
-    currency_code: string;
-  }[];
-};
+import { decimalsFor, fromMinor } from "./currencyMinor";
+import { friendName, SplitSmartFriend } from "./splitsmartApi";
 
 const FriendRow = styled(Box)(({ theme }) => ({
   padding: "0.5rem",
@@ -32,10 +24,11 @@ const FriendRow = styled(Box)(({ theme }) => ({
   border: `1px solid ${theme.palette.divider}`,
 }));
 export function Friends() {
-  const [friends, setFriends] = useState<SplitwiseFriend[] | null>(null);
+  const [friends, setFriends] = useState<SplitSmartFriend[] | null>(null);
   const [search, setSearch] = useState("");
   const navigate = useNavigate();
-  const { accountState, loadUserAccounts } = useUserAccounts();
+  const { accountState, loadUserAccounts, currencyDecimals } =
+    useUserAccounts();
   useEffect(() => {
     async function checkUserAccount() {
       if (accountState !== AccountState.SET) {
@@ -49,20 +42,21 @@ export function Friends() {
   }, [accountState, loadUserAccounts, navigate]);
 
   useEffect(() => {
-    fetch("/api/splitwise/v3.0/get_friends", {
+    fetch("/api/splitsmart/friends", {
       method: "GET",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${localStorage.getItem("splitwiseAPIKey")}`,
+        Authorization: `Bearer ${localStorage.getItem("splitsmartAPIKey")}`,
       },
     })
       .then((res) => res.json())
       .then((data) => {
-        const friends = data.friends as SplitwiseFriend[];
-        // sort by balance
+        const friends = (data.friends ?? []) as SplitSmartFriend[];
+        // Sort by the largest single-currency balance. Comparing across
+        // currencies would need a rate; this only needs an ordering.
         friends.sort((a, b) => {
-          const aBalance = a.balance[0]?.amount || 0;
-          const bBalance = b.balance[0]?.amount || 0;
+          const aBalance = a.balances[0]?.amountMinor || 0;
+          const bBalance = b.balances[0]?.amountMinor || 0;
           return bBalance - aBalance;
         });
         setFriends(friends);
@@ -92,13 +86,12 @@ export function Friends() {
             <CircularProgress />
           </Box>
         ) : friends.filter((friend) => {
-          const name = [friend.first_name, friend.last_name].filter(Boolean).join(" ").toLowerCase();
-          return name.includes(search.toLowerCase());
+          return friendName(friend).toLowerCase().includes(search.toLowerCase());
         }).map((friend) => (
           <FriendRow key={friend.id}>
             <Typography variant="body1" component="p">
-              {[friend.first_name, friend.last_name].filter(Boolean).join(", ")}
-              {friend.balance[0]?.amount && friend.balance[0]?.amount > 0 && (
+              {friendName(friend)}
+              {friend.balances.length > 0 && (
                 <Box
                   component="span"
                   sx={{
@@ -106,9 +99,13 @@ export function Friends() {
                     marginLeft: "0.5rem",
                   }}>
                   (
-                  {friend.balance
+                  {friend.balances
                     .map(
-                      (balance) => `${balance.amount} ${balance.currency_code}`
+                      (balance) =>
+                        `${fromMinor(
+                          balance.amountMinor,
+                          decimalsFor(balance.currencyCode, currencyDecimals)
+                        )} ${balance.currencyCode}`
                     )
                     .join(", ")}
                   )

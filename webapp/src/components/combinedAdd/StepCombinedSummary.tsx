@@ -18,15 +18,21 @@ import { CombinedAddAction } from "../../CombinedAdd";
 import { CombinedRow } from "./combinedAddTypes";
 import {
   computeSplitShares,
-  formatCost,
-} from "../splitwiseBulkAdd/splitwiseBulkAddTypes";
+  toExpenseBody,
+} from "../splitsmartBulkAdd/splitsmartBulkAddTypes";
 import { useUserAccounts } from "../../hooks/useAccounts";
+import {
+  decimalsFor,
+  fromMinor,
+  fromMinorNumber,
+  formatAmount,
+} from "../../currencyMinor";
 
 function rowsToCsv(rows: CombinedRow[]): string {
-  const header = "date,description,amount,currency,category,tags,sw_category";
+  const header = "date,description,amount,currency,category,tags,ss_category";
   const lines = rows.map((r) => {
     const tags = r.tags.map((t) => t.display).join("|");
-    return `${r.date},${r.description},${r.amount},${r.currency},${r.toshlCategoryDisplay},${tags},${r.swCategoryDisplay}`;
+    return `${r.date},${r.description},${r.amount},${r.currency},${r.toshlCategoryDisplay},${tags},${r.ssCategoryDisplay}`;
   });
   return [header, ...lines].join("\n");
 }
@@ -49,7 +55,7 @@ interface StepCombinedSummaryProps {
 }
 
 type SubmitResult = {
-  swCreated: number;
+  ssCreated: number;
   toshlCreated: number;
   failed: number;
 };
@@ -60,7 +66,8 @@ export function StepCombinedSummary({
   duplicateCheckedIds,
   dispatch,
 }: StepCombinedSummaryProps) {
-  const { userAccounts, selectedTag, bulkAddTag } = useUserAccounts();
+  const { userAccounts, selectedTag, bulkAddTag, currencyDecimals } =
+    useUserAccounts();
   const [submitting, setSubmitting] = useState(false);
   const [progress, setProgress] = useState({ current: 0, total: 0 });
   const [submitResult, setSubmitResult] = useState<SubmitResult | null>(null);
@@ -71,13 +78,13 @@ export function StepCombinedSummary({
         selectedIds.has(r._id) &&
         duplicateCheckedIds.has(r._id) &&
         r.toshlCategoryId !== null &&
-        (!r.splitwiseEnabled ||
-          (r.friendId !== null && r.swCategoryId !== null))
+        (!r.splitsmartEnabled ||
+          (r.friendId !== null && r.ssCategoryId !== null))
     );
   }, [rows, selectedIds, duplicateCheckedIds]);
 
-  const splitwiseCount = useMemo(
-    () => rowsToSubmit.filter((r) => r.splitwiseEnabled).length,
+  const splitsmartCount = useMemo(
+    () => rowsToSubmit.filter((r) => r.splitsmartEnabled).length,
     [rowsToSubmit]
   );
 
@@ -89,9 +96,9 @@ export function StepCombinedSummary({
     return map;
   }, [rowsToSubmit]);
 
-  const missingSplitwiseTag = splitwiseCount > 0 && !selectedTag;
+  const missingSplitSmartTag = splitsmartCount > 0 && !selectedTag;
   const missingBulkTag =
-    rowsToSubmit.some((r) => !r.splitwiseEnabled) && !bulkAddTag;
+    rowsToSubmit.some((r) => !r.splitsmartEnabled) && !bulkAddTag;
 
   const handleSubmit = async () => {
     if (rowsToSubmit.length === 0 || submitting) return;
@@ -101,19 +108,19 @@ export function StepCombinedSummary({
       alert("Toshl API key not found.");
       return;
     }
-    const splitwiseAPIKey = localStorage.getItem("splitwiseAPIKey");
-    const myId = userAccounts.splitwise.id;
+    const splitsmartAPIKey = localStorage.getItem("splitsmartAPIKey");
+    const myId = userAccounts.splitsmart.id;
 
     if (missingBulkTag) {
       alert("Please configure the Bulk Add tag in Settings.");
       return;
     }
-    if (missingSplitwiseTag) {
-      alert("Please configure the Splitwise tag in Settings.");
+    if (missingSplitSmartTag) {
+      alert("Please configure the SplitSmart tag in Settings.");
       return;
     }
-    if (splitwiseCount > 0 && (!splitwiseAPIKey || !myId)) {
-      alert("Splitwise account is not ready.");
+    if (splitsmartCount > 0 && (!splitsmartAPIKey || !myId)) {
+      alert("SplitSmart account is not ready.");
       return;
     }
 
@@ -121,7 +128,7 @@ export function StepCombinedSummary({
     setProgress({ current: 0, total: rowsToSubmit.length });
     setSubmitResult(null);
 
-    let swCreated = 0;
+    let ssCreated = 0;
     let toshlCreated = 0;
     let failed = 0;
 
@@ -129,7 +136,7 @@ export function StepCombinedSummary({
       row: CombinedRow,
       amount: number,
       tagIds: string[],
-      extra?: { expense_id: number; friends: string[] }
+      extra?: { expense_id: string; friends: string[] }
     ): Promise<boolean> => {
       const data = {
         amount: -Math.abs(amount),
@@ -158,52 +165,54 @@ export function StepCombinedSummary({
     for (let i = 0; i < rowsToSubmit.length; i++) {
       const row = rowsToSubmit[i];
 
-      if (row.splitwiseEnabled) {
-        // 1. Create the Splitwise expense first to obtain its id.
-        const shares = computeSplitShares(row);
-        const body = {
-          cost: formatCost(row.amount),
-          description: row.description,
-          date: `${row.date}T00:00:00Z`,
-          currency_code: row.currency,
-          category_id: row.swCategoryId,
-          users__0__user_id: myId,
-          users__0__paid_share: shares.mePaidShare,
-          users__0__owed_share: shares.meOwedShare,
-          users__1__user_id: row.friendId,
-          users__1__paid_share: shares.friendPaidShare,
-          users__1__owed_share: shares.friendOwedShare,
-        };
+      if (row.splitsmartEnabled && row.friendId) {
+        // 1. Create the SplitSmart expense first to obtain its id.
+        const decimals = decimalsFor(row.currency, currencyDecimals);
+        const shares = computeSplitShares(row, decimals);
+        const body = toExpenseBody(
+          { ...row, categoryId: row.ssCategoryId },
+          shares,
+          myId
+        );
 
-        let expenseId: number | null = null;
+        let expenseId: string | null = null;
         try {
-          const res = await fetch("/api/splitwise/v3.0/create_expense", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${splitwiseAPIKey}`,
-            },
-            body: JSON.stringify(body),
-          });
+          const res = await fetch(
+            `/api/splitsmart/friends/${row.friendId}/expenses`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${splitsmartAPIKey}`,
+              },
+              body: JSON.stringify(body),
+            }
+          );
           if (res.ok) {
+            // 201 { id }, a ULID.
             const data = await res.json();
-            expenseId = data?.expenses?.[0]?.id ?? null;
+            expenseId = data?.id ?? null;
+          } else {
+            console.error("SplitSmart create failed:", await res.text());
           }
         } catch (err) {
-          console.error("Splitwise create error:", err);
+          console.error("SplitSmart create error:", err);
         }
 
         if (expenseId === null) {
-          // Splitwise failed — skip the dependent Toshl entry.
+          // SplitSmart failed — skip the dependent Toshl entry.
           failed++;
           setProgress({ current: i + 1, total: rowsToSubmit.length });
           continue;
         }
-        swCreated++;
+        ssCreated++;
 
-        // 2. Create the Toshl entry for my share, linked to the Splitwise expense.
-        const myShare = parseFloat(shares.meOwedShare);
-        if (myShare >= 0.005) {
+        // 2. Create the Toshl entry for my share, linked to the SplitSmart expense.
+        // A share of zero minor units means I owe nothing, so there is nothing
+        // to record personally - this replaces a hardcoded half-cent floor,
+        // which had no meaning in a 0-decimal currency.
+        const myShare = fromMinorNumber(shares.meOwedMinor, decimals);
+        if (shares.meOwedMinor > 0) {
           const tagIds = [
             ...row.tags
               .map((t) => t.toshlId)
@@ -217,7 +226,7 @@ export function StepCombinedSummary({
           if (ok) toshlCreated++;
           else failed++;
         }
-        // If my share rounds to 0, the Splitwise expense alone is the record.
+        // If my share rounds to 0, the SplitSmart expense alone is the record.
       } else {
         // Toshl-only row: full amount + Bulk Add tag.
         const tagIds = [
@@ -234,7 +243,7 @@ export function StepCombinedSummary({
       setProgress({ current: i + 1, total: rowsToSubmit.length });
     }
 
-    setSubmitResult({ swCreated, toshlCreated, failed });
+    setSubmitResult({ ssCreated, toshlCreated, failed });
     setSubmitting(false);
   };
 
@@ -254,8 +263,8 @@ export function StepCombinedSummary({
   return (
     <Stack spacing={2}>
       <Typography variant="body1">
-        {rowsToSubmit.length} expense(s) ready — {splitwiseCount} also to
-        Splitwise.
+        {rowsToSubmit.length} expense(s) ready — {splitsmartCount} also to
+        SplitSmart.
       </Typography>
 
       {summaryByCurrency.size > 0 && (
@@ -266,7 +275,7 @@ export function StepCombinedSummary({
           <Stack direction="row" spacing={2} flexWrap="wrap">
             {Array.from(summaryByCurrency.entries()).map(([curr, amt]) => (
               <Typography key={curr} variant="body2">
-                {curr}: {amt.toFixed(2)}
+                {curr}: {formatAmount(amt, curr, currencyDecimals)}
               </Typography>
             ))}
           </Stack>
@@ -287,30 +296,31 @@ export function StepCombinedSummary({
           </TableHead>
           <TableBody>
             {rowsToSubmit.map((row) => {
-              const shares = computeSplitShares(row);
+              const decimals = decimalsFor(row.currency, currencyDecimals);
+              const shares = computeSplitShares(row, decimals);
               return (
                 <TableRow key={row._id}>
                   <TableCell>{row.date}</TableCell>
                   <TableCell>{row.description}</TableCell>
                   <TableCell align="right">
-                    {row.amount.toFixed(2)} {row.currency}
+                    {fromMinor(shares.costMinor, decimals)} {row.currency}
                   </TableCell>
                   <TableCell>{row.toshlCategoryDisplay}</TableCell>
                   <TableCell>
-                    {row.splitwiseEnabled ? (
+                    {row.splitsmartEnabled ? (
                       <Chip
                         size="small"
                         color="primary"
-                        label={`Splitwise · ${row.friendDisplay}`}
+                        label={`SplitSmart · ${row.friendDisplay}`}
                       />
                     ) : (
                       <Chip size="small" label="Toshl only" />
                     )}
                   </TableCell>
                   <TableCell align="right">
-                    {row.splitwiseEnabled
-                      ? `${shares.meOwedShare} ${row.currency}`
-                      : `${row.amount.toFixed(2)} ${row.currency}`}
+                    {row.splitsmartEnabled
+                      ? `${fromMinor(shares.meOwedMinor, decimals)} ${row.currency}`
+                      : `${fromMinor(shares.costMinor, decimals)} ${row.currency}`}
                   </TableCell>
                 </TableRow>
               );
@@ -330,7 +340,7 @@ export function StepCombinedSummary({
 
       {submitResult && !submitting && (
         <Alert severity={submitResult.failed > 0 ? "warning" : "success"}>
-          {submitResult.swCreated} Splitwise expense(s) and{" "}
+          {submitResult.ssCreated} SplitSmart expense(s) and{" "}
           {submitResult.toshlCreated} Toshl entry(ies) created
           {submitResult.failed > 0 && `, ${submitResult.failed} failed`}.
         </Alert>
@@ -352,9 +362,9 @@ export function StepCombinedSummary({
           Please configure the Bulk Add tag in Settings before submitting.
         </Alert>
       )}
-      {!submitResult && !submitting && missingSplitwiseTag && (
+      {!submitResult && !submitting && missingSplitSmartTag && (
         <Alert severity="error">
-          Please configure the Splitwise tag in Settings before submitting
+          Please configure the SplitSmart tag in Settings before submitting
           shared expenses.
         </Alert>
       )}
@@ -374,7 +384,7 @@ export function StepCombinedSummary({
                 submitting ||
                 rowsToSubmit.length === 0 ||
                 missingBulkTag ||
-                missingSplitwiseTag
+                missingSplitSmartTag
               }>
               {submitting ? "Submitting…" : "Submit all"}
             </Button>

@@ -8,7 +8,11 @@ import { AppBar, IconButton, Stack } from "@mui/material";
 import Box from "@mui/material/Box";
 import Brightness4Icon from "@mui/icons-material/Brightness4";
 import Brightness7Icon from "@mui/icons-material/Brightness7";
-import { createBrowserRouter, RouterProvider } from "react-router-dom";
+import {
+  createBrowserRouter,
+  Navigate,
+  RouterProvider,
+} from "react-router-dom";
 import { Copyright } from "./Copyright.tsx";
 import { Friend } from "./Friend.tsx";
 import { Friends } from "./Friends.tsx";
@@ -16,7 +20,7 @@ import { UserAccountsProvider } from "./hooks/useAccounts.tsx";
 import { ThemeModeProvider, useThemeMode } from "./hooks/useThemeMode.tsx";
 import { Settings } from "./Settings.tsx";
 import { BulkAdd } from "./BulkAdd.tsx";
-import { SplitwiseBulkAdd } from "./SplitwiseBulkAdd.tsx";
+import { SplitSmartBulkAdd } from "./SplitSmartBulkAdd.tsx";
 import { CombinedAdd } from "./CombinedAdd.tsx";
 import About from "./About.tsx";
 
@@ -46,8 +50,13 @@ const router = createBrowserRouter([
     element: <BulkAdd />,
   },
   {
+    path: "/splitsmart-bulk-add",
+    element: <SplitSmartBulkAdd />,
+  },
+  {
+    // Bookmarks and the old split2toshl host's 301 both land here.
     path: "/splitwise-bulk-add",
-    element: <SplitwiseBulkAdd />,
+    element: <Navigate to="/splitsmart-bulk-add" replace />,
   },
   {
     path: "/combined-add",

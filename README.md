@@ -1,139 +1,143 @@
-# Splitwise to Toshl
+# Finance Toolkit
 
-This is a webapp that will take your expenses in splitwise and automatically input them into toshl.
+A webapp for getting expenses into [Toshl](https://toshl.com) with as little
+manual typing as possible. Four tools:
 
-Originally this was a command line application, but since python 3.12, something broke and I decided to rewrite it in a more modern way.
+- **Add to Toshl + SplitSmart** — one CSV, one pass: shared rows create the
+  SplitSmart expense and a matching Toshl entry for your share.
+- **SplitSmart to Toshl** — the original sync: walk a friend's expenses and add
+  your share of each to Toshl.
+- **Bulk Add to Toshl** — paste a CSV of your own expenses.
+- **Bulk Add to SplitSmart** — paste a CSV of shared expenses.
 
-# Repository Structure
+Live at **[finance-toolkit.cjx3711.com](https://finance-toolkit.cjx3711.com)**.
+The old `split2toshl.cjx3711.com` 301s here.
 
-- `webapp/` — The main web application (Vite + React + TypeScript + MUI + Express)
-- `old_python/` — Legacy CLI tool written in Python. No longer actively maintained but kept for reference. See its own [README](old_python/README.md) for usage instructions.
+## Backend
 
-For webapp code quality and review criteria, see the [Code styleguide](CODE_STYLEGUIDE.md).
+Shared expenses come from **[SplitSmart](https://github.com/cjx3711/splitsmart)**
+(`splitsmart.cjx3711.com`), not Splitwise — Splitwise put its API behind a
+paywall in September 2026. SplitSmart is a self-hosted replacement with a
+bearer-token JSON API at `/api/v1`.
 
-# Stack
+Two API keys go in Settings, both held in `localStorage` and never sent
+anywhere but the two APIs:
 
-Vite + React + TypeScript + MUI + Express
+- **SplitSmart** — mint one in SplitSmart under Settings → API tokens. Shown
+  once.
+- **Toshl** — from your Toshl account settings.
 
-Requires Node 20.0.0 or higher.
+### Things worth knowing about the SplitSmart API
 
-# Environments
+- **Money is integer minor units** paired with a currency code. The currency's
+  `decimal_places` (from `GET /categories/currencies`) is the only way back to a
+  decimal string: 0 for JPY/KRW/VND, 3 for KWD/BHD/OMR. Never assume 2. See
+  [`webapp/src/currencyMinor.ts`](webapp/src/currencyMinor.ts).
+- **Reads are snake_case, writes are camelCase.** Deliberate, on the server's
+  side; mirrored rather than smoothed over in
+  [`webapp/src/splitsmartApi.ts`](webapp/src/splitsmartApi.ts).
+- **Ids are ULIDs**, not integers. Category ids are still Splitwise's integers,
+  so category mappings carried over unchanged.
+- `is_payment=1` rows are settle-ups, not spending, and are filtered out of
+  everything that reaches Toshl.
+- A Toshl entry links back via `extra.expense_id`. Entries synced before the
+  port carry a Splitwise integer there instead of a ULID, so the
+  already-in-Toshl check tests both, using the `splitwise_id` the API exposes on
+  imported expenses.
+
+## Repository structure
+
+- `webapp/` — the application (Vite + React + TypeScript + MUI + Express)
+- `old_python/` — the original 2019 CLI. Unmaintained, kept for reference; see
+  its own [README](old_python/README.md).
+
+For code quality and review criteria, see the
+[Code styleguide](CODE_STYLEGUIDE.md).
+
+## Stack
+
+Vite + React + TypeScript + MUI + Express. Requires Node 20 or higher, and
+Docker to deploy.
+
+### Why there is an Express server
+
+SplitSmart and Toshl both send no CORS headers, so the browser cannot call
+either directly. `webapp/server.js` proxies `/api/splitsmart` and `/api/toshl`,
+and in production also serves the built frontend.
+
+## Environments
+
+**Development** — a Vite server on 5554 and Express on 5544. Vite proxies
+`/api` to 5544.
+
+**Production** — after `yarn build`, Express serves both the proxy and `dist/`
+on 5544.
 
 ## Development
 
-Runs a vite server on port 5554, and an express server on 5544 which acts as a proxy for the toshl and splitwise APIs.
-
-The vite dev server on 5554 has a proxy to port 5544 which allows the frontend to make requests to the backend on port 5554.
-
-## Production
-
-After building the frontend, the express server will serve both the proxy and the frontend on port 5544. Since the server serves on port 5554, but all other routes will be directed to the /dist/ folder.
-
-This will then be copied into a docker container and deployed on the digital ocean server.
-
-# Global requirements
-
-Docker
-
-# Development
-
-Install dependencies
-
-```
+```bash
+cd webapp
 yarn
-```
-
-Run the development frontend and server with one command
-
-```
 yarn dev
 ```
 
-Alternatively, you could run them separately in two different terminals
+Or separately: `yarn dev:client` and `yarn dev:server`.
 
+Typecheck and lint:
+
+```bash
+yarn build   # runs tsc
+yarn lint
 ```
-yarn dev:client
-yarn dev:server
+
+## Deployment
+
+From `webapp/`. One command does build → save → upload:
+
+```bash
+yarn docker:buildx:upload
 ```
 
-# Docker Deployment
+That is `docker:buildx` (amd64, needed when building on Apple silicon for the
+x86 droplet), then `docker:save`, then `docker:rsync` to
+`root@cjx3711.com:/root/projects/finance-toolkit/`, then deletes the local tar.
 
-Build the frontend
+Building on an arm64 machine for the first time needs a builder:
 
-`yarn build`
-
-Build the docker file
-
-```
-# Note: If running on an arm64 machine targetting a x86 machine, you need to build using the buildx command.
-
+```bash
 docker buildx create --name mybuilder --platform linux/amd64
 docker buildx use mybuilder
-docker buildx build --platform linux/amd64 -t splitwise-to-toshl . --load
-
-# Otherwise the normal build command will work if you want to run it on your local machine or a server with the same architecture.
-
-docker build -t splitwise-to-toshl .
 ```
 
-Run the docker container and map the port to make sure it's working
-(This works best if you built it on the same architecture. An ARM architecture can emulate an x86 one.)
+To run it locally instead: `yarn docker:build && yarn docker:run`, then visit
+http://localhost:5544.
 
-`docker run -p 5544:5544 splitwise-to-toshl`
+### On the server
 
-Save the docker image
-(Make sure you built the image on the same architecture as the server)
+`server_scripts/update_finance_toolkit.sh` lives at
+`/root/projects/finance-toolkit/` and does the whole swap: stops and removes the
+existing container (and the legacy `splitwise-to-toshl` one, which held the same
+port), loads the uploaded tar, and starts a new container on 5544.
 
-`docker save -o splitwise-to-toshl.tar splitwise-to-toshl`
-
-Upload the docker image to the server
-
-`rsync -azP splitwise-to-toshl.tar <user>@<your-server>:/path/to/projects/splitwise-to-toshl/`
-
-Delete the tar file
-
-`rm splitwise-to-toshl.tar`
-
-## On the server
-
-### Recommended: use the update script
-
-The server has a helper script at `/root/projects/splitwise-to-toshl/update_splitwise_to_toshl.sh`
-that performs the whole swap for you: it stops and removes the existing
-container, loads the freshly uploaded `splitwise-to-toshl.tar`, and starts a new
-container on port 5544.
-
-After uploading the tar (see above), SSH into the server and run:
-
-```
-cd /root/projects/splitwise-to-toshl
-./update_splitwise_to_toshl.sh
+```bash
+cd /root/projects/finance-toolkit
+./update_finance_toolkit.sh
 ```
 
-Then verify it's running:
+Verify:
 
-```
-docker ps --filter name=splitwise-to-toshl
+```bash
+docker ps --filter name=finance-toolkit
 curl -s -o /dev/null -w "%{http_code}\n" http://localhost:5544/
 ```
 
-### Manual steps
+nginx terminates TLS and proxies `finance-toolkit.cjx3711.com` to 5544;
+`split2toshl.cjx3711.com` is a 301 to it. DNS needs nothing — `*.cjx3711.com`
+is a wildcard.
 
-Optional: Check if an existing container is running
-`docker ps`
+To roll back, the previous `splitwise-to-toshl` image is still on the droplet:
 
-Optional: Stop the existing container
-`docker stop <container_id>`
-`docker rm <container_id>`
-
-Load the docker image on the server
-
-`docker load -i splitwise-to-toshl.tar`
-
-Run the docker container on the server
-
-`docker run -d -p 5544:5544 splitwise-to-toshl`
-
-Accessing files in the container
-
-`docker exec -it <container_id> /bin/bash`
+```bash
+docker stop finance-toolkit && docker rm finance-toolkit
+docker run -d --name splitwise-to-toshl -p 5544:5544 splitwise-to-toshl
+```

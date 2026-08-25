@@ -56,7 +56,7 @@ function Home() {
         </Stack>
         <Stack spacing={1}>
           <Typography variant="body1" color="text.secondary" component="div">
-            My Personal Finance Toolkit. Sync Splitwise with Toshl and use AI to
+            My Personal Finance Toolkit. Sync SplitSmart with Toshl and use AI to
             extract expenses from receipts and bank CSVs.{" "}
             <Link to="/about" style={{ color: "inherit", fontWeight: 500 }}>
               About
@@ -66,7 +66,7 @@ function Home() {
             No data is stored on the server—everything is stored locally. The
             server is just a proxy.{" "}
             <a
-              href="https://github.com/cjx3711/splitwise-to-toshl"
+              href="https://github.com/cjx3711/finance-toolkit"
               target="_blank"
               rel="noopener noreferrer"
               style={{
@@ -102,7 +102,7 @@ function Home() {
           </Typography>
         ) : accountState === AccountState.INVALID ? (
           <Typography variant="body2" color="error">
-            Could not reach Toshl or Splitwise — check your API keys
+            Could not reach Toshl or SplitSmart — check your API keys
           </Typography>
         ) : (
           <Typography variant="body2" color="text.secondary">
@@ -131,18 +131,18 @@ function Home() {
 
       {/* Tool cards */}
       <Grid container spacing={3} justifyContent="center">
-        {/* Card 0 — Combined Add to Toshl + Splitwise */}
+        {/* Card 0 — Combined Add to Toshl + SplitSmart */}
         <Grid item xs={12} sm={6}>
           <Card variant="outlined" sx={{ height: "100%", borderColor: "primary.main" }}>
             <CardContent>
               <Stack direction="row" alignItems="center" spacing={1} mb={1}>
                 <SyncAltIcon color="primary" fontSize="large" />
-                <Typography variant="h6">Add to Toshl + Splitwise</Typography>
+                <Typography variant="h6">Add to Toshl + SplitSmart</Typography>
               </Stack>
               <Typography variant="body2" color="text.secondary">
                 Paste one CSV, mark which expenses are shared, and add them to
-                Toshl and Splitwise in a single pass — shared rows create the
-                Splitwise expense and a matching Toshl entry for your share.
+                Toshl and SplitSmart in a single pass — shared rows create the
+                SplitSmart expense and a matching Toshl entry for your share.
               </Typography>
             </CardContent>
             <CardActions sx={{ px: 2, pb: 2 }}>
@@ -157,16 +157,16 @@ function Home() {
           </Card>
         </Grid>
 
-        {/* Card 1 — Splitwise to Toshl */}
+        {/* Card 1 — SplitSmart to Toshl */}
         <Grid item xs={12} sm={6}>
           <Card variant="outlined" sx={{ height: "100%" }}>
             <CardContent>
               <Stack direction="row" alignItems="center" spacing={1} mb={1}>
                 <SwapHorizIcon color="primary" fontSize="large" />
-                <Typography variant="h6">Splitwise to Toshl</Typography>
+                <Typography variant="h6">SplitSmart to Toshl</Typography>
               </Stack>
               <Typography variant="body2" color="text.secondary">
-                Transfer your Splitwise expenses to Toshl.
+                Transfer your SplitSmart expenses to Toshl.
               </Typography>
             </CardContent>
             <CardActions sx={{ px: 2, pb: 2 }}>
@@ -205,16 +205,16 @@ function Home() {
           </Card>
         </Grid>
 
-        {/* Card 3 — Bulk Add to Splitwise */}
+        {/* Card 3 — Bulk Add to SplitSmart */}
         <Grid item xs={12} sm={6}>
           <Card variant="outlined" sx={{ height: "100%" }}>
             <CardContent>
               <Stack direction="row" alignItems="center" spacing={1} mb={1}>
                 <GroupAddIcon color="primary" fontSize="large" />
-                <Typography variant="h6">Bulk Add to Splitwise</Typography>
+                <Typography variant="h6">Bulk Add to SplitSmart</Typography>
               </Stack>
               <Typography variant="body2" color="text.secondary">
-                Paste a CSV to bulk-add shared expenses into Splitwise.
+                Paste a CSV to bulk-add shared expenses into SplitSmart.
               </Typography>
             </CardContent>
             <CardActions sx={{ px: 2, pb: 2 }}>
@@ -222,7 +222,7 @@ function Home() {
                 variant="contained"
                 size="small"
                 disabled={!accountsReady}
-                onClick={() => navigate("/splitwise-bulk-add")}>
+                onClick={() => navigate("/splitsmart-bulk-add")}>
                 Open Tool
               </Button>
             </CardActions>
@@ -236,7 +236,7 @@ function Home() {
         <DialogContent>
           <Stack spacing={1}>
             <Typography variant="body2">
-              <strong>Splitwise:</strong> {userAccounts.splitwise.email}
+              <strong>SplitSmart:</strong> {userAccounts.splitsmart.email}
             </Typography>
             <Typography variant="body2">
               <strong>Toshl:</strong> {userAccounts.toshl.email}

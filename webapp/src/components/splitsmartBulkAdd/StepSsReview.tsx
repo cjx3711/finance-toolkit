@@ -18,19 +18,19 @@ import {
 import EditIcon from "@mui/icons-material/Edit";
 import { useEffect, useMemo, useState } from "react";
 import { fetchRatesToUSD, convertToUSD } from "../bulkAdd/currencyUtils";
-import { SplitwiseFriend } from "../../Friends";
-import { SwBulkAddAction } from "../../SplitwiseBulkAdd";
-import { SwBulkExpenseRow, SwCategory, SplitType } from "./splitwiseBulkAddTypes";
+import { friendName, SplitSmartFriend } from "../../splitsmartApi";
+import { SsBulkAddAction } from "../../SplitSmartBulkAdd";
+import { SsBulkExpenseRow, SsCategory, SplitType } from "./splitsmartBulkAddTypes";
 import { EditDescriptionModal } from "../bulkAdd/EditDescriptionModal";
 import { EditAmountModal } from "../bulkAdd/EditAmountModal";
-import { SwBulkActionToolbar } from "./SwBulkActionToolbar";
+import { SsBulkActionToolbar } from "./SsBulkActionToolbar";
 
-interface StepSwReviewProps {
-  rows: SwBulkExpenseRow[];
+interface StepSsReviewProps {
+  rows: SsBulkExpenseRow[];
   selectedIds: Set<string>;
-  categories: SwCategory[];
-  friends: SplitwiseFriend[];
-  dispatch: React.Dispatch<SwBulkAddAction>;
+  categories: SsCategory[];
+  friends: SplitSmartFriend[];
+  dispatch: React.Dispatch<SsBulkAddAction>;
 }
 
 const SPLIT_OPTIONS: { value: SplitType; label: string }[] = [
@@ -41,17 +41,17 @@ const SPLIT_OPTIONS: { value: SplitType; label: string }[] = [
   { value: "custom", label: "Custom" },
 ];
 
-export function StepSwReview({
+export function StepSsReview({
   rows,
   selectedIds,
   categories,
   friends,
   dispatch,
-}: StepSwReviewProps) {
+}: StepSsReviewProps) {
   const [editDescriptionRow, setEditDescriptionRow] =
-    useState<SwBulkExpenseRow | null>(null);
+    useState<SsBulkExpenseRow | null>(null);
   const [editAmountRow, setEditAmountRow] =
-    useState<SwBulkExpenseRow | null>(null);
+    useState<SsBulkExpenseRow | null>(null);
 
   const categoryOptions = useMemo(
     () =>
@@ -65,8 +65,8 @@ export function StepSwReview({
   const friendOptions = useMemo(
     () =>
       friends.map((f) => ({
-        id: Number(f.id),
-        label: [f.first_name, f.last_name].filter(Boolean).join(" "),
+        id: f.id,
+        label: friendName(f),
       })),
     [friends]
   );
@@ -120,7 +120,7 @@ export function StepSwReview({
 
   return (
     <Stack spacing={2}>
-      <SwBulkActionToolbar
+      <SsBulkActionToolbar
         selectedCount={selectedIds.size}
         rows={rows}
         selectedIds={selectedIds}
@@ -165,7 +165,7 @@ export function StepSwReview({
                   indeterminate={selectedIds.size > 0 && !allSelected}
                   onChange={() =>
                     dispatch({
-                      type: allSelected ? "SW_DESELECT_ALL" : "SW_SELECT_ALL",
+                      type: allSelected ? "SS_DESELECT_ALL" : "SS_SELECT_ALL",
                     })
                   }
                 />
@@ -185,7 +185,7 @@ export function StepSwReview({
                   <Checkbox
                     checked={selectedIds.has(row._id)}
                     onChange={() =>
-                      dispatch({ type: "SW_TOGGLE_SELECT", id: row._id })
+                      dispatch({ type: "SS_TOGGLE_SELECT", id: row._id })
                     }
                   />
                 </TableCell>
@@ -235,7 +235,7 @@ export function StepSwReview({
                     }
                     onChange={(_, value) =>
                       dispatch({
-                        type: "SW_SET_ROW_CATEGORY",
+                        type: "SS_SET_ROW_CATEGORY",
                         id: row._id,
                         categoryId: value?.id ?? null,
                         categoryDisplay: value?.label ?? "",
@@ -268,7 +268,7 @@ export function StepSwReview({
                     }
                     onChange={(_, value) =>
                       dispatch({
-                        type: "SW_SET_ROW_FRIEND",
+                        type: "SS_SET_ROW_FRIEND",
                         id: row._id,
                         friendId: value?.id ?? null,
                         friendDisplay: value?.label ?? "",
@@ -297,7 +297,7 @@ export function StepSwReview({
                       value={row.splitType}
                       onChange={(e) =>
                         dispatch({
-                          type: "SW_SET_ROW_SPLIT_TYPE",
+                          type: "SS_SET_ROW_SPLIT_TYPE",
                           id: row._id,
                           splitType: e.target.value as SplitType,
                         })
@@ -320,7 +320,7 @@ export function StepSwReview({
                           value={row.customPayer}
                           onChange={(e) =>
                             dispatch({
-                              type: "SW_SET_ROW_CUSTOM_PAYER",
+                              type: "SS_SET_ROW_CUSTOM_PAYER",
                               id: row._id,
                               customPayer: e.target.value as "me" | "them",
                             })
@@ -339,7 +339,7 @@ export function StepSwReview({
                             value={row.myShares}
                             onChange={(e) =>
                               dispatch({
-                                type: "SW_SET_ROW_CUSTOM_SHARES",
+                                type: "SS_SET_ROW_CUSTOM_SHARES",
                                 id: row._id,
                                 myShares: Math.max(0, Number(e.target.value)),
                                 theirShares: row.theirShares,
@@ -356,7 +356,7 @@ export function StepSwReview({
                             value={row.theirShares}
                             onChange={(e) =>
                               dispatch({
-                                type: "SW_SET_ROW_CUSTOM_SHARES",
+                                type: "SS_SET_ROW_CUSTOM_SHARES",
                                 id: row._id,
                                 myShares: row.myShares,
                                 theirShares: Math.max(0, Number(e.target.value)),
@@ -377,12 +377,12 @@ export function StepSwReview({
       </TableContainer>
 
       <Stack direction="row" spacing={2}>
-        <Button onClick={() => dispatch({ type: "SW_SET_STEP", step: 0 })}>
+        <Button onClick={() => dispatch({ type: "SS_SET_STEP", step: 0 })}>
           Back
         </Button>
         <Button
           variant="contained"
-          onClick={() => dispatch({ type: "SW_SET_STEP", step: 2 })}
+          onClick={() => dispatch({ type: "SS_SET_STEP", step: 2 })}
           disabled={selectedIds.size === 0 || hasUnassigned}>
           Continue
         </Button>
@@ -407,7 +407,7 @@ export function StepSwReview({
         onSave={(value) => {
           if (editDescriptionRow) {
             dispatch({
-              type: "SW_UPDATE_DESCRIPTION",
+              type: "SS_UPDATE_DESCRIPTION",
               id: editDescriptionRow._id,
               description: value,
             });
@@ -422,7 +422,7 @@ export function StepSwReview({
         onSave={(amount, currency) => {
           if (editAmountRow) {
             dispatch({
-              type: "SW_UPDATE_AMOUNT",
+              type: "SS_UPDATE_AMOUNT",
               id: editAmountRow._id,
               amount,
               currency,

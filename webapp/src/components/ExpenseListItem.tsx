@@ -1,7 +1,13 @@
 import { Box, Typography, Chip, Button } from "@mui/material";
 
 export type Expense = {
-  id: number;
+  /** A SplitSmart ULID. */
+  id: string;
+  /**
+   * Splitwise's integer id when this row was imported from Splitwise, so a
+   * Toshl entry synced before the port is still recognised. Null otherwise.
+   */
+  splitwiseId: number | null;
   category: string;
   description: string;
   currency: string;

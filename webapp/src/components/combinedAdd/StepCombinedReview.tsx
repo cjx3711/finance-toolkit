@@ -14,13 +14,20 @@ import {
 } from "@mui/material";
 import EditIcon from "@mui/icons-material/Edit";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
-import { ToshlCategory, ToshlTag } from "../../hooks/useAccounts";
-import { SplitwiseFriend } from "../../Friends";
 import {
-  SwCategory,
+  ToshlCategory,
+  ToshlTag,
+  useUserAccounts,
+} from "../../hooks/useAccounts";
+import { friendName, SplitSmartFriend } from "../../splitsmartApi";
+import { decimalsFor, fromMinor,
+  formatAmount,
+} from "../../currencyMinor";
+import {
+  SsCategory,
   SplitType,
   computeSplitShares,
-} from "../splitwiseBulkAdd/splitwiseBulkAddTypes";
+} from "../splitsmartBulkAdd/splitsmartBulkAddTypes";
 import { CombinedAddAction } from "../../CombinedAdd";
 import { CombinedRow } from "./combinedAddTypes";
 import { EditDescriptionModal } from "../bulkAdd/EditDescriptionModal";
@@ -33,8 +40,8 @@ interface StepCombinedReviewProps {
   selectedIds: Set<string>;
   categories: ToshlCategory[];
   allTags: ToshlTag[];
-  swCategories: SwCategory[];
-  friends: SplitwiseFriend[];
+  ssCategories: SsCategory[];
+  friends: SplitSmartFriend[];
   dispatch: React.Dispatch<CombinedAddAction>;
 }
 
@@ -70,8 +77,8 @@ interface CombinedReviewRowProps {
   isSelected: boolean;
   categoryOptions: Option<string>[];
   tagOptions: Option<string>[];
-  swCategoryOptions: Option<number>[];
-  friendOptions: Option<number>[];
+  ssCategoryOptions: Option<number>[];
+  friendOptions: Option<string>[];
   dispatch: React.Dispatch<CombinedAddAction>;
   onEditDescription: (row: CombinedRow) => void;
   onEditAmount: (row: CombinedRow) => void;
@@ -82,13 +89,15 @@ const CombinedReviewRow = memo(function CombinedReviewRow({
   isSelected,
   categoryOptions,
   tagOptions,
-  swCategoryOptions,
+  ssCategoryOptions,
   friendOptions,
   dispatch,
   onEditDescription,
   onEditAmount,
 }: CombinedReviewRowProps) {
-  const shares = computeSplitShares(row);
+  const { currencyDecimals } = useUserAccounts();
+  const decimals = decimalsFor(row.currency, currencyDecimals);
+  const shares = computeSplitShares(row, decimals);
 
   return (
     <Paper variant="outlined" sx={{ p: 1.5, opacity: isSelected ? 1 : 0.55 }}>
@@ -139,7 +148,8 @@ const CombinedReviewRow = memo(function CombinedReviewRow({
           </Stack>
           <Stack direction="row" alignItems="center" spacing={0.5}>
             <Typography variant="body2" sx={{ whiteSpace: "nowrap" }}>
-              {row.amount.toFixed(2)} {row.currency}
+              {formatAmount(row.amount, row.currency, currencyDecimals)}{" "}
+              {row.currency}
             </Typography>
             <IconButton
               size="small"
@@ -250,22 +260,22 @@ const CombinedReviewRow = memo(function CombinedReviewRow({
           />
         </Box>
 
-        {/* Splitwise toggle chunk */}
+        {/* SplitSmart toggle chunk */}
         <FormControlLabel
           sx={{ m: 0, ml: "auto" }}
           control={
             <Checkbox
-              checked={row.splitwiseEnabled}
+              checked={row.splitsmartEnabled}
               disabled={!isSelected}
-              onChange={() => dispatch({ type: "TOGGLE_SPLITWISE", id: row._id })}
+              onChange={() => dispatch({ type: "TOGGLE_SPLITSMART", id: row._id })}
             />
           }
-          label={<Typography variant="body2">Also add to Splitwise</Typography>}
+          label={<Typography variant="body2">Also add to SplitSmart</Typography>}
         />
       </Box>
 
-      {/* Line 2: Splitwise sub-line */}
-      {row.splitwiseEnabled && (
+      {/* Line 2: SplitSmart sub-line */}
+      {row.splitsmartEnabled && (
         <Box
           sx={{
             mt: 1.5,
@@ -331,17 +341,17 @@ const CombinedReviewRow = memo(function CombinedReviewRow({
 
             <Autocomplete
               size="small"
-              options={swCategoryOptions}
+              options={ssCategoryOptions}
               getOptionLabel={(o) => o.label}
               value={
-                row.swCategoryId !== null
-                  ? swCategoryOptions.find((o) => o.id === row.swCategoryId) ??
+                row.ssCategoryId !== null
+                  ? ssCategoryOptions.find((o) => o.id === row.ssCategoryId) ??
                     null
                   : null
               }
               onChange={(_, value) =>
                 dispatch({
-                  type: "SET_ROW_SW_CATEGORY",
+                  type: "SET_ROW_SS_CATEGORY",
                   id: row._id,
                   categoryId: value?.id ?? null,
                   categoryDisplay: value?.label ?? "",
@@ -352,9 +362,9 @@ const CombinedReviewRow = memo(function CombinedReviewRow({
                 <TextField
                   {...params}
                   variant="standard"
-                  label="Splitwise category"
-                  placeholder={row.swCategoryDisplay || undefined}
-                  error={row.swCategoryId === null}
+                  label="SplitSmart category"
+                  placeholder={row.ssCategoryDisplay || undefined}
+                  error={row.ssCategoryId === null}
                 />
               )}
             />
@@ -362,7 +372,8 @@ const CombinedReviewRow = memo(function CombinedReviewRow({
             <Typography
               variant="body2"
               sx={{ alignSelf: "center", whiteSpace: "nowrap", ml: "auto" }}>
-              Your share: {shares.meOwedShare} {row.currency}
+              Your share: {fromMinor(shares.meOwedMinor, decimals)}{" "}
+              {row.currency}
             </Typography>
           </Stack>
 
@@ -438,10 +449,11 @@ export function StepCombinedReview({
   selectedIds,
   categories,
   allTags,
-  swCategories,
+  ssCategories,
   friends,
   dispatch,
 }: StepCombinedReviewProps) {
+  const { currencyDecimals } = useUserAccounts();
   const [editDescriptionRow, setEditDescriptionRow] =
     useState<CombinedRow | null>(null);
   const [editAmountRow, setEditAmountRow] = useState<CombinedRow | null>(null);
@@ -454,19 +466,19 @@ export function StepCombinedReview({
     () => allTags.map((t) => ({ id: t.id, label: t.name })),
     [allTags]
   );
-  const swCategoryOptions = useMemo(
+  const ssCategoryOptions = useMemo(
     () =>
-      swCategories.map((c) => ({
+      ssCategories.map((c) => ({
         id: c.id,
         label: c.parentName ? `${c.parentName} › ${c.name}` : c.name,
       })),
-    [swCategories]
+    [ssCategories]
   );
   const friendOptions = useMemo(
     () =>
       friends.map((f) => ({
-        id: Number(f.id),
-        label: [f.first_name, f.last_name].filter(Boolean).join(" "),
+        id: f.id,
+        label: friendName(f),
       })),
     [friends]
   );
@@ -501,12 +513,12 @@ export function StepCombinedReview({
   }, [totalsByCurrency, ratesToUSD]);
 
   // A selected row is incomplete if it has no Toshl category, or it is marked
-  // for Splitwise but is missing a friend or Splitwise category.
+  // for SplitSmart but is missing a friend or SplitSmart category.
   const hasIncomplete = useMemo(() => {
     return selectedRows.some(
       (r) =>
         r.toshlCategoryId === null ||
-        (r.splitwiseEnabled && (r.friendId === null || r.swCategoryId === null))
+        (r.splitsmartEnabled && (r.friendId === null || r.ssCategoryId === null))
     );
   }, [selectedRows]);
 
@@ -521,8 +533,8 @@ export function StepCombinedReview({
     []
   );
 
-  const splitwiseSelectedCount = selectedRows.filter(
-    (r) => r.splitwiseEnabled
+  const splitsmartSelectedCount = selectedRows.filter(
+    (r) => r.splitsmartEnabled
   ).length;
 
   return (
@@ -533,20 +545,20 @@ export function StepCombinedReview({
         selectedIds={selectedIds}
         categories={categories}
         allTags={allTags}
-        swCategories={swCategories}
+        ssCategories={ssCategories}
         friends={friends}
         dispatch={dispatch}
       />
 
       <Box sx={{ p: 1.5, bgcolor: "action.hover", borderRadius: 1 }}>
         <Typography variant="subtitle2" gutterBottom>
-          {selectedIds.size} of {rows.length} selected · {splitwiseSelectedCount}{" "}
-          also to Splitwise
+          {selectedIds.size} of {rows.length} selected · {splitsmartSelectedCount}{" "}
+          also to SplitSmart
         </Typography>
         <Stack direction="row" spacing={3} flexWrap="wrap">
           {Array.from(totalsByCurrency.entries()).map(([curr, amt]) => (
             <Typography key={curr} variant="body2">
-              {curr}: {amt.toFixed(2)}
+              {curr}: {formatAmount(amt, curr, currencyDecimals)}
             </Typography>
           ))}
         </Stack>
@@ -565,7 +577,7 @@ export function StepCombinedReview({
             isSelected={selectedIds.has(row._id)}
             categoryOptions={categoryOptions}
             tagOptions={tagOptions}
-            swCategoryOptions={swCategoryOptions}
+            ssCategoryOptions={ssCategoryOptions}
             friendOptions={friendOptions}
             dispatch={dispatch}
             onEditDescription={handleEditDescription}
@@ -593,8 +605,8 @@ export function StepCombinedReview({
       )}
       {selectedIds.size > 0 && hasIncomplete && (
         <Typography variant="body2" color="error">
-          Every selected row needs a Toshl category, and every Splitwise row
-          needs a friend and a Splitwise category.
+          Every selected row needs a Toshl category, and every SplitSmart row
+          needs a friend and a SplitSmart category.
         </Typography>
       )}
 

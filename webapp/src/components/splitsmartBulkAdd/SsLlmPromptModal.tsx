@@ -8,20 +8,20 @@ import {
   TextField,
 } from "@mui/material";
 import { useMemo } from "react";
-import { SwCategory } from "./splitwiseBulkAddTypes";
+import { SsCategory } from "./splitsmartBulkAddTypes";
 import { normalizeName } from "../bulkAdd/bulkAddTypes";
 
-interface SwLlmPromptModalProps {
+interface SsLlmPromptModalProps {
   open: boolean;
   onClose: () => void;
-  categories: SwCategory[];
+  categories: SsCategory[];
 }
 
-export function SwLlmPromptModal({
+export function SsLlmPromptModal({
   open,
   onClose,
   categories,
-}: SwLlmPromptModalProps) {
+}: SsLlmPromptModalProps) {
   const promptText = useMemo(() => {
     const categoryList = categories
       .map((c) => `  ${normalizeName(c.name)}`)

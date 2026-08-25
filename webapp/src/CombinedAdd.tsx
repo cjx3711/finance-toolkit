@@ -17,7 +17,7 @@ import {
   ToshlExpense,
   useUserAccounts,
 } from "./hooks/useAccounts";
-import { SplitwiseFriend } from "./Friends";
+import { friendName, SplitSmartFriend } from "./splitsmartApi";
 import {
   CombinedAddState,
   CombinedAddStep,
@@ -26,9 +26,10 @@ import {
 } from "./components/combinedAdd/combinedAddTypes";
 import {
   SplitType,
-  SplitwiseExpense,
-  SwCategory,
-} from "./components/splitwiseBulkAdd/splitwiseBulkAddTypes";
+  SplitSmartExpense,
+  SsCategory,
+  flattenCategories,
+} from "./components/splitsmartBulkAdd/splitsmartBulkAddTypes";
 import { BulkTagEntry } from "./components/bulkAdd/bulkAddTypes";
 import { StepCombinedCsvInput } from "./components/combinedAdd/StepCombinedCsvInput";
 import { StepCombinedReview } from "./components/combinedAdd/StepCombinedReview";
@@ -63,10 +64,10 @@ export type CombinedAddAction =
   // Toshl bulk
   | { type: "BULK_SET_TOSHL_CATEGORY"; categoryId: string; categoryDisplay: string }
   | { type: "BULK_ADD_TAGS"; tags: BulkTagEntry[] }
-  // Splitwise per-row
-  | { type: "TOGGLE_SPLITWISE"; id: string }
+  // SplitSmart per-row
+  | { type: "TOGGLE_SPLITSMART"; id: string }
   | {
-      type: "SET_ROW_SW_CATEGORY";
+      type: "SET_ROW_SS_CATEGORY";
       id: string;
       categoryId: number | null;
       categoryDisplay: string;
@@ -74,17 +75,17 @@ export type CombinedAddAction =
   | {
       type: "SET_ROW_FRIEND";
       id: string;
-      friendId: number | null;
+      friendId: string | null;
       friendDisplay: string;
     }
   | { type: "SET_ROW_SPLIT_TYPE"; id: string; splitType: SplitType }
   | { type: "SET_ROW_CUSTOM_PAYER"; id: string; customPayer: "me" | "them" }
   | { type: "SET_ROW_CUSTOM_SHARES"; id: string; myShares: number; theirShares: number }
-  // Splitwise bulk
-  | { type: "BULK_SET_SPLITWISE"; enabled: boolean }
-  | { type: "BULK_SET_FRIEND"; friendId: number; friendDisplay: string }
+  // SplitSmart bulk
+  | { type: "BULK_SET_SPLITSMART"; enabled: boolean }
+  | { type: "BULK_SET_FRIEND"; friendId: string; friendDisplay: string }
   | { type: "BULK_SET_SPLIT_TYPE"; splitType: SplitType }
-  | { type: "BULK_SET_SW_CATEGORY"; categoryId: number; categoryDisplay: string }
+  | { type: "BULK_SET_SS_CATEGORY"; categoryId: number; categoryDisplay: string }
   // Duplicate check
   | { type: "TOGGLE_DUPLICATE_CHECKED"; id: string }
   | { type: "SELECT_ALL_DUPLICATES" }
@@ -92,7 +93,7 @@ export type CombinedAddAction =
   | {
       type: "SET_DUPLICATE_MATCHES";
       toshl: Map<string, ToshlExpense[]>;
-      sw: Map<string, SplitwiseExpense[]>;
+      ss: Map<string, SplitSmartExpense[]>;
     }
   | { type: "SET_DUPLICATE_CHECK_LOADING"; loading: boolean }
   | { type: "SET_DUPLICATE_CHECK_COMPLETE" };
@@ -106,7 +107,7 @@ const initialState: CombinedAddState = {
   parseErrors: [],
   duplicateCheckedIds: new Set(),
   toshlDuplicateMatches: new Map(),
-  swDuplicateMatches: new Map(),
+  ssDuplicateMatches: new Map(),
   isLoadingDuplicates: false,
   duplicateCheckComplete: false,
 };
@@ -119,15 +120,15 @@ function updateRow(
   return rows.map((r) => (r._id === id ? updater(r) : r));
 }
 
-// Invariant: a row cannot be marked for Splitwise unless it is also selected
-// for Toshl. Strip splitwiseEnabled from any row not in selectedIds.
+// Invariant: a row cannot be marked for SplitSmart unless it is also selected
+// for Toshl. Strip splitsmartEnabled from any row not in selectedIds.
 function enforceSelectionInvariant(
   rows: CombinedRow[],
   selectedIds: Set<string>
 ): CombinedRow[] {
   return rows.map((r) =>
-    !selectedIds.has(r._id) && r.splitwiseEnabled
-      ? { ...r, splitwiseEnabled: false }
+    !selectedIds.has(r._id) && r.splitsmartEnabled
+      ? { ...r, splitsmartEnabled: false }
       : r
   );
 }
@@ -148,7 +149,7 @@ function reducer(
         selectedIds: new Set(action.rows.map((r) => r._id)),
         duplicateCheckedIds: new Set(),
         toshlDuplicateMatches: new Map(),
-        swDuplicateMatches: new Map(),
+        ssDuplicateMatches: new Map(),
         duplicateCheckComplete: false,
       };
 
@@ -278,23 +279,23 @@ function reducer(
         }),
       };
 
-    case "TOGGLE_SPLITWISE":
+    case "TOGGLE_SPLITSMART":
       return {
         ...state,
         rows: updateRow(state.rows, action.id, (r) => {
           // Only allow enabling on a selected (Toshl-included) row.
-          if (!r.splitwiseEnabled && !state.selectedIds.has(r._id)) return r;
-          return { ...r, splitwiseEnabled: !r.splitwiseEnabled };
+          if (!r.splitsmartEnabled && !state.selectedIds.has(r._id)) return r;
+          return { ...r, splitsmartEnabled: !r.splitsmartEnabled };
         }),
       };
 
-    case "SET_ROW_SW_CATEGORY":
+    case "SET_ROW_SS_CATEGORY":
       return {
         ...state,
         rows: updateRow(state.rows, action.id, (r) => ({
           ...r,
-          swCategoryId: action.categoryId,
-          swCategoryDisplay: action.categoryDisplay,
+          ssCategoryId: action.categoryId,
+          ssCategoryDisplay: action.categoryDisplay,
         })),
       };
 
@@ -336,12 +337,12 @@ function reducer(
         })),
       };
 
-    case "BULK_SET_SPLITWISE":
+    case "BULK_SET_SPLITSMART":
       return {
         ...state,
         rows: state.rows.map((r) =>
           state.selectedIds.has(r._id)
-            ? { ...r, splitwiseEnabled: action.enabled }
+            ? { ...r, splitsmartEnabled: action.enabled }
             : r
         ),
       };
@@ -370,15 +371,15 @@ function reducer(
         ),
       };
 
-    case "BULK_SET_SW_CATEGORY":
+    case "BULK_SET_SS_CATEGORY":
       return {
         ...state,
         rows: state.rows.map((r) =>
           state.selectedIds.has(r._id)
             ? {
                 ...r,
-                swCategoryId: action.categoryId,
-                swCategoryDisplay: action.categoryDisplay,
+                ssCategoryId: action.categoryId,
+                ssCategoryDisplay: action.categoryDisplay,
               }
             : r
         ),
@@ -408,7 +409,7 @@ function reducer(
       return {
         ...state,
         toshlDuplicateMatches: action.toshl,
-        swDuplicateMatches: action.sw,
+        ssDuplicateMatches: action.ss,
       };
 
     case "SET_DUPLICATE_CHECK_LOADING":
@@ -430,8 +431,8 @@ export function CombinedAdd() {
   const navigate = useNavigate();
   const { accountState, categories, allTags } = useUserAccounts();
   const [state, dispatch] = useReducer(reducer, initialState);
-  const [friends, setFriends] = useState<SplitwiseFriend[]>([]);
-  const [swCategories, setSwCategories] = useState<SwCategory[]>([]);
+  const [friends, setFriends] = useState<SplitSmartFriend[]>([]);
+  const [ssCategories, setSsCategories] = useState<SsCategory[]>([]);
   const [loadingData, setLoadingData] = useState(true);
 
   const {
@@ -443,7 +444,7 @@ export function CombinedAdd() {
     parseErrors,
     duplicateCheckedIds,
     toshlDuplicateMatches,
-    swDuplicateMatches,
+    ssDuplicateMatches,
     isLoadingDuplicates,
     duplicateCheckComplete,
   } = state;
@@ -460,50 +461,41 @@ export function CombinedAdd() {
   useEffect(() => {
     if (accountState !== AccountState.SET) return;
 
-    const splitwiseAPIKey = localStorage.getItem("splitwiseAPIKey");
-    if (!splitwiseAPIKey) {
+    const splitsmartAPIKey = localStorage.getItem("splitsmartAPIKey");
+    if (!splitsmartAPIKey) {
       setLoadingData(false);
       return;
     }
 
     const headers = {
       "Content-Type": "application/json",
-      Authorization: `Bearer ${splitwiseAPIKey}`,
+      Authorization: `Bearer ${splitsmartAPIKey}`,
     };
 
-    const fetchFriends = fetch("/api/splitwise/v3.0/get_friends", {
+    const fetchFriends = fetch("/api/splitsmart/friends", {
       method: "GET",
       headers,
     }).then((r) => r.json());
 
-    const fetchCategories = fetch("/api/splitwise/v3.0/get_categories", {
+    const fetchCategories = fetch("/api/splitsmart/categories", {
       method: "GET",
       headers,
     }).then((r) => r.json());
 
     Promise.all([fetchFriends, fetchCategories])
       .then(([friendsData, categoriesData]) => {
-        const friendList: SplitwiseFriend[] = friendsData.friends ?? [];
+        const friendList: SplitSmartFriend[] = friendsData.friends ?? [];
         friendList.sort((a, b) => {
-          const aName = [a.first_name, a.last_name].filter(Boolean).join(" ");
-          const bName = [b.first_name, b.last_name].filter(Boolean).join(" ");
+          const aName = friendName(a);
+          const bName = friendName(b);
           return aName.localeCompare(bName);
         });
         setFriends(friendList);
 
-        const flatCategories: SwCategory[] = [];
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (categoriesData.categories ?? []).forEach((parent: any) => {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          (parent.subcategories ?? []).forEach((sub: any) => {
-            flatCategories.push({
-              id: sub.id,
-              name: sub.name,
-              parentName: parent.name,
-            });
-          });
-        });
-        setSwCategories(flatCategories);
+        const flatCategories = flattenCategories(
+          categoriesData.categories ?? []
+        );
+        setSsCategories(flatCategories);
       })
       .catch(console.error)
       .finally(() => setLoadingData(false));
@@ -533,7 +525,7 @@ export function CombinedAdd() {
         </Box>
 
         <Typography variant="h4" component="h1">
-          Add to Toshl + Splitwise
+          Add to Toshl + SplitSmart
         </Typography>
 
         <Stepper activeStep={activeStep} alternativeLabel>
@@ -550,7 +542,7 @@ export function CombinedAdd() {
             parseErrors={parseErrors}
             categories={categories}
             allTags={allTags}
-            swCategories={swCategories}
+            ssCategories={ssCategories}
             dispatch={dispatch}
           />
         )}
@@ -561,7 +553,7 @@ export function CombinedAdd() {
             selectedIds={selectedIds}
             categories={categories}
             allTags={allTags}
-            swCategories={swCategories}
+            ssCategories={ssCategories}
             friends={friends}
             dispatch={dispatch}
           />
@@ -572,7 +564,7 @@ export function CombinedAdd() {
             rows={rows.filter((r) => selectedIds.has(r._id))}
             duplicateCheckedIds={duplicateCheckedIds}
             toshlDuplicateMatches={toshlDuplicateMatches}
-            swDuplicateMatches={swDuplicateMatches}
+            ssDuplicateMatches={ssDuplicateMatches}
             isLoadingDuplicates={isLoadingDuplicates}
             duplicateCheckComplete={duplicateCheckComplete}
             categories={categories}
@@ -596,7 +588,7 @@ export function CombinedAdd() {
         onClose={() => dispatch({ type: "TOGGLE_PROMPT_MODAL" })}
         categories={categories}
         allTags={allTags}
-        swCategories={swCategories}
+        ssCategories={ssCategories}
       />
     </Container>
   );

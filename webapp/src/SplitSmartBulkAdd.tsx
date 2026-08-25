@@ -13,80 +13,81 @@ import {
 } from "@mui/material";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import { AccountState, useUserAccounts } from "./hooks/useAccounts";
-import { SplitwiseFriend } from "./Friends";
+import { friendName, SplitSmartFriend } from "./splitsmartApi";
 import {
-  SplitwiseExpense,
-  SwBulkAddState,
-  SwBulkAddStep,
-  SwBulkExpenseRow,
+  SplitSmartExpense,
+  SsBulkAddState,
+  SsBulkAddStep,
+  SsBulkExpenseRow,
   SplitType,
-  SwCategory,
-} from "./components/splitwiseBulkAdd/splitwiseBulkAddTypes";
-import { StepSwCsvInput } from "./components/splitwiseBulkAdd/StepSwCsvInput";
-import { StepSwReview } from "./components/splitwiseBulkAdd/StepSwReview";
-import { StepSwDuplicateCheck } from "./components/splitwiseBulkAdd/StepSwDuplicateCheck";
-import { StepSwSummary } from "./components/splitwiseBulkAdd/StepSwSummary";
+  SsCategory,
+  flattenCategories,
+} from "./components/splitsmartBulkAdd/splitsmartBulkAddTypes";
+import { StepSsCsvInput } from "./components/splitsmartBulkAdd/StepSsCsvInput";
+import { StepSsReview } from "./components/splitsmartBulkAdd/StepSsReview";
+import { StepSsDuplicateCheck } from "./components/splitsmartBulkAdd/StepSsDuplicateCheck";
+import { StepSsSummary } from "./components/splitsmartBulkAdd/StepSsSummary";
 
 // --- Action types ---
 
-export type SwBulkAddAction =
-  | { type: "SW_SET_CSV_TEXT"; text: string }
-  | { type: "SW_PARSE_CSV"; rows: SwBulkExpenseRow[]; errors: string[] }
-  | { type: "SW_SET_STEP"; step: SwBulkAddStep }
-  | { type: "SW_TOGGLE_SELECT"; id: string }
-  | { type: "SW_SELECT_ALL" }
-  | { type: "SW_DESELECT_ALL" }
-  | { type: "SW_INVERT_SELECTION" }
-  | { type: "SW_UPDATE_DESCRIPTION"; id: string; description: string }
-  | { type: "SW_UPDATE_AMOUNT"; id: string; amount: number; currency: string }
+export type SsBulkAddAction =
+  | { type: "SS_SET_CSV_TEXT"; text: string }
+  | { type: "SS_PARSE_CSV"; rows: SsBulkExpenseRow[]; errors: string[] }
+  | { type: "SS_SET_STEP"; step: SsBulkAddStep }
+  | { type: "SS_TOGGLE_SELECT"; id: string }
+  | { type: "SS_SELECT_ALL" }
+  | { type: "SS_DESELECT_ALL" }
+  | { type: "SS_INVERT_SELECTION" }
+  | { type: "SS_UPDATE_DESCRIPTION"; id: string; description: string }
+  | { type: "SS_UPDATE_AMOUNT"; id: string; amount: number; currency: string }
   | {
-      type: "SW_SET_ROW_CATEGORY";
+      type: "SS_SET_ROW_CATEGORY";
       id: string;
       categoryId: number | null;
       categoryDisplay: string;
     }
   | {
-      type: "SW_SET_ROW_FRIEND";
+      type: "SS_SET_ROW_FRIEND";
       id: string;
-      friendId: number | null;
+      friendId: string | null;
       friendDisplay: string;
     }
-  | { type: "SW_SET_ROW_SPLIT_TYPE"; id: string; splitType: SplitType }
+  | { type: "SS_SET_ROW_SPLIT_TYPE"; id: string; splitType: SplitType }
   | {
-      type: "SW_SET_ROW_CUSTOM_PAYER";
+      type: "SS_SET_ROW_CUSTOM_PAYER";
       id: string;
       customPayer: "me" | "them";
     }
   | {
-      type: "SW_SET_ROW_CUSTOM_SHARES";
+      type: "SS_SET_ROW_CUSTOM_SHARES";
       id: string;
       myShares: number;
       theirShares: number;
     }
   | {
-      type: "SW_BULK_SET_CATEGORY";
+      type: "SS_BULK_SET_CATEGORY";
       categoryId: number;
       categoryDisplay: string;
     }
   | {
-      type: "SW_BULK_SET_FRIEND";
-      friendId: number;
+      type: "SS_BULK_SET_FRIEND";
+      friendId: string;
       friendDisplay: string;
     }
-  | { type: "SW_BULK_SET_SPLIT_TYPE"; splitType: SplitType }
-  | { type: "SW_TOGGLE_DUPLICATE_CHECKED"; id: string }
-  | { type: "SW_SELECT_ALL_DUPLICATES" }
-  | { type: "SW_DESELECT_ALL_DUPLICATES" }
+  | { type: "SS_BULK_SET_SPLIT_TYPE"; splitType: SplitType }
+  | { type: "SS_TOGGLE_DUPLICATE_CHECKED"; id: string }
+  | { type: "SS_SELECT_ALL_DUPLICATES" }
+  | { type: "SS_DESELECT_ALL_DUPLICATES" }
   | {
-      type: "SW_SET_DUPLICATE_MATCHES";
-      matches: Map<string, SplitwiseExpense[]>;
+      type: "SS_SET_DUPLICATE_MATCHES";
+      matches: Map<string, SplitSmartExpense[]>;
     }
-  | { type: "SW_SET_DUPLICATE_CHECK_LOADING"; loading: boolean }
-  | { type: "SW_SET_DUPLICATE_CHECK_COMPLETE" };
+  | { type: "SS_SET_DUPLICATE_CHECK_LOADING"; loading: boolean }
+  | { type: "SS_SET_DUPLICATE_CHECK_COMPLETE" };
 
 // --- Initial state ---
 
-const initialState: SwBulkAddState = {
+const initialState: SsBulkAddState = {
   activeStep: 0,
   csvText: "",
   rows: [],
@@ -99,19 +100,19 @@ const initialState: SwBulkAddState = {
 };
 
 function updateRow(
-  rows: SwBulkExpenseRow[],
+  rows: SsBulkExpenseRow[],
   id: string,
-  updater: (row: SwBulkExpenseRow) => SwBulkExpenseRow
-): SwBulkExpenseRow[] {
+  updater: (row: SsBulkExpenseRow) => SsBulkExpenseRow
+): SsBulkExpenseRow[] {
   return rows.map((r) => (r._id === id ? updater(r) : r));
 }
 
-function reducer(state: SwBulkAddState, action: SwBulkAddAction): SwBulkAddState {
+function reducer(state: SsBulkAddState, action: SsBulkAddAction): SsBulkAddState {
   switch (action.type) {
-    case "SW_SET_CSV_TEXT":
+    case "SS_SET_CSV_TEXT":
       return { ...state, csvText: action.text };
 
-    case "SW_PARSE_CSV":
+    case "SS_PARSE_CSV":
       return {
         ...state,
         rows: action.rows,
@@ -122,33 +123,33 @@ function reducer(state: SwBulkAddState, action: SwBulkAddAction): SwBulkAddState
         duplicateCheckComplete: false,
       };
 
-    case "SW_SET_STEP":
+    case "SS_SET_STEP":
       return { ...state, activeStep: action.step };
 
-    case "SW_TOGGLE_SELECT": {
+    case "SS_TOGGLE_SELECT": {
       const next = new Set(state.selectedIds);
       if (next.has(action.id)) next.delete(action.id);
       else next.add(action.id);
       return { ...state, selectedIds: next };
     }
 
-    case "SW_SELECT_ALL":
+    case "SS_SELECT_ALL":
       return {
         ...state,
         selectedIds: new Set(state.rows.map((r) => r._id)),
       };
 
-    case "SW_DESELECT_ALL":
+    case "SS_DESELECT_ALL":
       return { ...state, selectedIds: new Set() };
 
-    case "SW_INVERT_SELECTION": {
+    case "SS_INVERT_SELECTION": {
       const inverted = new Set(
         state.rows.filter((r) => !state.selectedIds.has(r._id)).map((r) => r._id)
       );
       return { ...state, selectedIds: inverted };
     }
 
-    case "SW_UPDATE_DESCRIPTION":
+    case "SS_UPDATE_DESCRIPTION":
       return {
         ...state,
         rows: updateRow(state.rows, action.id, (r) => ({
@@ -157,7 +158,7 @@ function reducer(state: SwBulkAddState, action: SwBulkAddAction): SwBulkAddState
         })),
       };
 
-    case "SW_UPDATE_AMOUNT":
+    case "SS_UPDATE_AMOUNT":
       return {
         ...state,
         rows: updateRow(state.rows, action.id, (r) => ({
@@ -167,7 +168,7 @@ function reducer(state: SwBulkAddState, action: SwBulkAddAction): SwBulkAddState
         })),
       };
 
-    case "SW_SET_ROW_CATEGORY":
+    case "SS_SET_ROW_CATEGORY":
       return {
         ...state,
         rows: updateRow(state.rows, action.id, (r) => ({
@@ -177,7 +178,7 @@ function reducer(state: SwBulkAddState, action: SwBulkAddAction): SwBulkAddState
         })),
       };
 
-    case "SW_SET_ROW_FRIEND":
+    case "SS_SET_ROW_FRIEND":
       return {
         ...state,
         rows: updateRow(state.rows, action.id, (r) => ({
@@ -187,7 +188,7 @@ function reducer(state: SwBulkAddState, action: SwBulkAddAction): SwBulkAddState
         })),
       };
 
-    case "SW_SET_ROW_SPLIT_TYPE":
+    case "SS_SET_ROW_SPLIT_TYPE":
       return {
         ...state,
         rows: updateRow(state.rows, action.id, (r) => ({
@@ -196,7 +197,7 @@ function reducer(state: SwBulkAddState, action: SwBulkAddAction): SwBulkAddState
         })),
       };
 
-    case "SW_SET_ROW_CUSTOM_PAYER":
+    case "SS_SET_ROW_CUSTOM_PAYER":
       return {
         ...state,
         rows: updateRow(state.rows, action.id, (r) => ({
@@ -205,7 +206,7 @@ function reducer(state: SwBulkAddState, action: SwBulkAddAction): SwBulkAddState
         })),
       };
 
-    case "SW_SET_ROW_CUSTOM_SHARES":
+    case "SS_SET_ROW_CUSTOM_SHARES":
       return {
         ...state,
         rows: updateRow(state.rows, action.id, (r) => ({
@@ -215,7 +216,7 @@ function reducer(state: SwBulkAddState, action: SwBulkAddAction): SwBulkAddState
         })),
       };
 
-    case "SW_BULK_SET_CATEGORY":
+    case "SS_BULK_SET_CATEGORY":
       return {
         ...state,
         rows: state.rows.map((r) =>
@@ -225,7 +226,7 @@ function reducer(state: SwBulkAddState, action: SwBulkAddAction): SwBulkAddState
         ),
       };
 
-    case "SW_BULK_SET_FRIEND":
+    case "SS_BULK_SET_FRIEND":
       return {
         ...state,
         rows: state.rows.map((r) =>
@@ -235,7 +236,7 @@ function reducer(state: SwBulkAddState, action: SwBulkAddAction): SwBulkAddState
         ),
       };
 
-    case "SW_BULK_SET_SPLIT_TYPE":
+    case "SS_BULK_SET_SPLIT_TYPE":
       return {
         ...state,
         rows: state.rows.map((r) =>
@@ -243,14 +244,14 @@ function reducer(state: SwBulkAddState, action: SwBulkAddAction): SwBulkAddState
         ),
       };
 
-    case "SW_TOGGLE_DUPLICATE_CHECKED": {
+    case "SS_TOGGLE_DUPLICATE_CHECKED": {
       const next = new Set(state.duplicateCheckedIds);
       if (next.has(action.id)) next.delete(action.id);
       else next.add(action.id);
       return { ...state, duplicateCheckedIds: next };
     }
 
-    case "SW_SELECT_ALL_DUPLICATES":
+    case "SS_SELECT_ALL_DUPLICATES":
       return {
         ...state,
         duplicateCheckedIds: new Set(
@@ -260,16 +261,16 @@ function reducer(state: SwBulkAddState, action: SwBulkAddAction): SwBulkAddState
         ),
       };
 
-    case "SW_DESELECT_ALL_DUPLICATES":
+    case "SS_DESELECT_ALL_DUPLICATES":
       return { ...state, duplicateCheckedIds: new Set() };
 
-    case "SW_SET_DUPLICATE_MATCHES":
+    case "SS_SET_DUPLICATE_MATCHES":
       return { ...state, duplicateMatches: action.matches };
 
-    case "SW_SET_DUPLICATE_CHECK_LOADING":
+    case "SS_SET_DUPLICATE_CHECK_LOADING":
       return { ...state, isLoadingDuplicates: action.loading };
 
-    case "SW_SET_DUPLICATE_CHECK_COMPLETE":
+    case "SS_SET_DUPLICATE_CHECK_COMPLETE":
       return { ...state, duplicateCheckComplete: true };
 
     default:
@@ -281,12 +282,12 @@ function reducer(state: SwBulkAddState, action: SwBulkAddAction): SwBulkAddState
 
 const stepLabels = ["Paste CSV", "Review & Edit", "Check Duplicates", "Submit"];
 
-export function SplitwiseBulkAdd() {
+export function SplitSmartBulkAdd() {
   const navigate = useNavigate();
   const { accountState } = useUserAccounts();
   const [state, dispatch] = useReducer(reducer, initialState);
-  const [friends, setFriends] = useState<SplitwiseFriend[]>([]);
-  const [categories, setCategories] = useState<SwCategory[]>([]);
+  const [friends, setFriends] = useState<SplitSmartFriend[]>([]);
+  const [categories, setCategories] = useState<SsCategory[]>([]);
   const [loadingData, setLoadingData] = useState(true);
 
   const {
@@ -313,46 +314,37 @@ export function SplitwiseBulkAdd() {
   useEffect(() => {
     if (accountState !== AccountState.SET) return;
 
-    const splitwiseAPIKey = localStorage.getItem("splitwiseAPIKey");
-    if (!splitwiseAPIKey) return;
+    const splitsmartAPIKey = localStorage.getItem("splitsmartAPIKey");
+    if (!splitsmartAPIKey) return;
 
     const headers = {
       "Content-Type": "application/json",
-      Authorization: `Bearer ${splitwiseAPIKey}`,
+      Authorization: `Bearer ${splitsmartAPIKey}`,
     };
 
-    const fetchFriends = fetch("/api/splitwise/v3.0/get_friends", {
+    const fetchFriends = fetch("/api/splitsmart/friends", {
       method: "GET",
       headers,
     }).then((r) => r.json());
 
-    const fetchCategories = fetch("/api/splitwise/v3.0/get_categories", {
+    const fetchCategories = fetch("/api/splitsmart/categories", {
       method: "GET",
       headers,
     }).then((r) => r.json());
 
     Promise.all([fetchFriends, fetchCategories])
       .then(([friendsData, categoriesData]) => {
-        const friendList: SplitwiseFriend[] = friendsData.friends ?? [];
+        const friendList: SplitSmartFriend[] = friendsData.friends ?? [];
         friendList.sort((a, b) => {
-          const aName = [a.first_name, a.last_name].filter(Boolean).join(" ");
-          const bName = [b.first_name, b.last_name].filter(Boolean).join(" ");
+          const aName = friendName(a);
+          const bName = friendName(b);
           return aName.localeCompare(bName);
         });
         setFriends(friendList);
 
-        const flatCategories: SwCategory[] = [];
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (categoriesData.categories ?? []).forEach((parent: any) => {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          (parent.subcategories ?? []).forEach((sub: any) => {
-            flatCategories.push({
-              id: sub.id,
-              name: sub.name,
-              parentName: parent.name,
-            });
-          });
-        });
+        const flatCategories = flattenCategories(
+          categoriesData.categories ?? []
+        );
         setCategories(flatCategories);
       })
       .catch(console.error)
@@ -383,7 +375,7 @@ export function SplitwiseBulkAdd() {
         </Box>
 
         <Typography variant="h4" component="h1">
-          Bulk Add to Splitwise
+          Bulk Add to SplitSmart
         </Typography>
 
         <Stepper activeStep={activeStep} alternativeLabel>
@@ -395,7 +387,7 @@ export function SplitwiseBulkAdd() {
         </Stepper>
 
         {activeStep === 0 && (
-          <StepSwCsvInput
+          <StepSsCsvInput
             csvText={csvText}
             parseErrors={parseErrors}
             categories={categories}
@@ -404,7 +396,7 @@ export function SplitwiseBulkAdd() {
         )}
 
         {activeStep === 1 && (
-          <StepSwReview
+          <StepSsReview
             rows={rows}
             selectedIds={selectedIds}
             categories={categories}
@@ -414,7 +406,7 @@ export function SplitwiseBulkAdd() {
         )}
 
         {activeStep === 2 && (
-          <StepSwDuplicateCheck
+          <StepSsDuplicateCheck
             rows={rows.filter((r) => selectedIds.has(r._id))}
             duplicateCheckedIds={duplicateCheckedIds}
             duplicateMatches={duplicateMatches}
@@ -425,7 +417,7 @@ export function SplitwiseBulkAdd() {
         )}
 
         {activeStep === 3 && (
-          <StepSwSummary
+          <StepSsSummary
             rows={rows}
             selectedIds={selectedIds}
             duplicateCheckedIds={duplicateCheckedIds}

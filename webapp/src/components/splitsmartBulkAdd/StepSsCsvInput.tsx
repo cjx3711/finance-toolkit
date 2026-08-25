@@ -1,23 +1,23 @@
 import { Alert, Box, Button, Stack, TextField } from "@mui/material";
 import { useMemo, useState } from "react";
-import { SwBulkAddAction } from "../../SplitwiseBulkAdd";
-import { SwCategory, parseCsvToSwRows } from "./splitwiseBulkAddTypes";
-import { SwLlmPromptModal } from "./SwLlmPromptModal";
+import { SsBulkAddAction } from "../../SplitSmartBulkAdd";
+import { SsCategory, parseCsvToSsRows } from "./splitsmartBulkAddTypes";
+import { SsLlmPromptModal } from "./SsLlmPromptModal";
 import { normalizeName } from "../bulkAdd/bulkAddTypes";
 
-interface StepSwCsvInputProps {
+interface StepSsCsvInputProps {
   csvText: string;
   parseErrors: string[];
-  categories: SwCategory[];
-  dispatch: React.Dispatch<SwBulkAddAction>;
+  categories: SsCategory[];
+  dispatch: React.Dispatch<SsBulkAddAction>;
 }
 
-export function StepSwCsvInput({
+export function StepSsCsvInput({
   csvText,
   parseErrors,
   categories,
   dispatch,
-}: StepSwCsvInputProps) {
+}: StepSsCsvInputProps) {
   const [promptOpen, setPromptOpen] = useState(false);
 
   const exampleCsv = useMemo(() => {
@@ -37,12 +37,12 @@ export function StepSwCsvInput({
   }, [categories]);
 
   const handleParse = () => {
-    const { rows, errors } = parseCsvToSwRows(csvText, categories);
+    const { rows, errors } = parseCsvToSsRows(csvText, categories);
     if (errors.length > 0) {
-      dispatch({ type: "SW_PARSE_CSV", rows: [], errors });
+      dispatch({ type: "SS_PARSE_CSV", rows: [], errors });
     } else {
-      dispatch({ type: "SW_PARSE_CSV", rows, errors: [] });
-      dispatch({ type: "SW_SET_STEP", step: 1 });
+      dispatch({ type: "SS_PARSE_CSV", rows, errors: [] });
+      dispatch({ type: "SS_SET_STEP", step: 1 });
     }
   };
 
@@ -50,12 +50,12 @@ export function StepSwCsvInput({
     <Stack spacing={2}>
       <Alert severity="warning">
         <strong>Limitation:</strong> each expense can only involve one other
-        friend. For more complex splits, use the Splitwise webapp.
+        friend. For more complex splits, use the SplitSmart webapp.
       </Alert>
 
       <Alert severity="info">
         Use an LLM to format your data into CSV. The prompt includes your
-        Splitwise categories so the LLM can pre-fill them automatically.
+        SplitSmart categories so the LLM can pre-fill them automatically.
       </Alert>
 
       <Button
@@ -84,7 +84,7 @@ export function StepSwCsvInput({
         fullWidth
         value={csvText}
         onChange={(e) =>
-          dispatch({ type: "SW_SET_CSV_TEXT", text: e.target.value })
+          dispatch({ type: "SS_SET_CSV_TEXT", text: e.target.value })
         }
         placeholder="date,description,amount,currency,category"
       />
@@ -101,7 +101,7 @@ export function StepSwCsvInput({
         </Button>
       </Box>
 
-      <SwLlmPromptModal
+      <SsLlmPromptModal
         open={promptOpen}
         onClose={() => setPromptOpen(false)}
         categories={categories}

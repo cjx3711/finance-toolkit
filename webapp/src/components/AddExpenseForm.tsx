@@ -256,7 +256,7 @@ export function AddExpenseForm({
           <Stack gap={1}>
             <Stack direction={"row"} gap={1} alignItems={"center"}>
               <Typography variant="subtitle1" component="div">
-                Splitwise tag
+                SplitSmart tag
               </Typography>
               <Tooltip
                 title="This category will automatically be added to every expense. You can change this in the settings"

@@ -8,17 +8,17 @@ import {
   Typography,
 } from "@mui/material";
 import { useMemo } from "react";
-import { SplitwiseFriend } from "../../Friends";
-import { SwBulkAddAction } from "../../SplitwiseBulkAdd";
-import { SwCategory, SplitType, SwBulkExpenseRow } from "./splitwiseBulkAddTypes";
+import { friendName, SplitSmartFriend } from "../../splitsmartApi";
+import { SsBulkAddAction } from "../../SplitSmartBulkAdd";
+import { SsCategory, SplitType, SsBulkExpenseRow } from "./splitsmartBulkAddTypes";
 
-interface SwBulkActionToolbarProps {
+interface SsBulkActionToolbarProps {
   selectedCount: number;
-  rows: SwBulkExpenseRow[];
+  rows: SsBulkExpenseRow[];
   selectedIds: Set<string>;
-  categories: SwCategory[];
-  friends: SplitwiseFriend[];
-  dispatch: React.Dispatch<SwBulkAddAction>;
+  categories: SsCategory[];
+  friends: SplitSmartFriend[];
+  dispatch: React.Dispatch<SsBulkAddAction>;
 }
 
 const SPLIT_OPTIONS: { value: SplitType; label: string }[] = [
@@ -28,7 +28,7 @@ const SPLIT_OPTIONS: { value: SplitType; label: string }[] = [
   { value: "i_owe_them_all", label: "I owe other party everything" },
 ];
 
-function swRowsToCsv(rows: SwBulkExpenseRow[]): string {
+function ssRowsToCsv(rows: SsBulkExpenseRow[]): string {
   const header = "date,description,amount,currency,category";
   const lines = rows.map((r) =>
     `${r.date},${r.description},${r.amount},${r.currency},${r.categoryDisplay}`
@@ -36,14 +36,14 @@ function swRowsToCsv(rows: SwBulkExpenseRow[]): string {
   return [header, ...lines].join("\n");
 }
 
-export function SwBulkActionToolbar({
+export function SsBulkActionToolbar({
   selectedCount,
   rows,
   selectedIds,
   categories,
   friends,
   dispatch,
-}: SwBulkActionToolbarProps) {
+}: SsBulkActionToolbarProps) {
   const categoryOptions = useMemo(
     () =>
       categories.map((c) => ({
@@ -56,8 +56,8 @@ export function SwBulkActionToolbar({
   const friendOptions = useMemo(
     () =>
       friends.map((f) => ({
-        id: Number(f.id),
-        label: [f.first_name, f.last_name].filter(Boolean).join(" "),
+        id: f.id,
+        label: friendName(f),
       })),
     [friends]
   );
@@ -87,7 +87,7 @@ export function SwBulkActionToolbar({
         onChange={(_, value) => {
           if (value) {
             dispatch({
-              type: "SW_BULK_SET_CATEGORY",
+              type: "SS_BULK_SET_CATEGORY",
               categoryId: value.id,
               categoryDisplay: value.label,
             });
@@ -107,7 +107,7 @@ export function SwBulkActionToolbar({
         onChange={(_, value) => {
           if (value) {
             dispatch({
-              type: "SW_BULK_SET_FRIEND",
+              type: "SS_BULK_SET_FRIEND",
               friendId: value.id,
               friendDisplay: value.label,
             });
@@ -126,7 +126,7 @@ export function SwBulkActionToolbar({
         onChange={(e) => {
           const val = e.target.value as SplitType;
           if (val) {
-            dispatch({ type: "SW_BULK_SET_SPLIT_TYPE", splitType: val });
+            dispatch({ type: "SS_BULK_SET_SPLIT_TYPE", splitType: val });
           }
         }}>
         <MenuItem value="" disabled>
@@ -143,7 +143,7 @@ export function SwBulkActionToolbar({
         <Button
           size="small"
           variant="outlined"
-          onClick={() => dispatch({ type: "SW_INVERT_SELECTION" })}
+          onClick={() => dispatch({ type: "SS_INVERT_SELECTION" })}
         >
           Invert Selection
         </Button>
@@ -153,7 +153,7 @@ export function SwBulkActionToolbar({
           onClick={() => {
             const selected = rows.filter((r) => selectedIds.has(r._id));
             if (selected.length === 0) return;
-            const csv = swRowsToCsv(selected);
+            const csv = ssRowsToCsv(selected);
             navigator.clipboard.writeText(csv);
           }}
           disabled={selectedCount === 0}

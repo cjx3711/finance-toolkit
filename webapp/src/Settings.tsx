@@ -5,6 +5,7 @@ import {
   Container,
   Input,
   InputLabel,
+  Link,
   Stack,
   Typography,
 } from "@mui/material";
@@ -22,10 +23,10 @@ const last10Characters = (str: string | null) => {
 
 export function Settings() {
   const [saved, setSaved] = useState(false);
-  const [splitwiseAPIKey, setSplitwiseAPIKey] = useState("");
+  const [splitsmartAPIKey, setSplitSmartAPIKey] = useState("");
   const [toshlAPIKey, setToshlAPIKey] = useState("");
 
-  const placeholderSplitwise = localStorage.getItem("splitwiseAPIKey") || "";
+  const placeholderSplitSmart = localStorage.getItem("splitsmartAPIKey") || "";
   const placeholderToshl = localStorage.getItem("toshlAPIKey") || "";
 
   const {
@@ -37,7 +38,7 @@ export function Settings() {
     loadUserAccounts,
   } = useUserAccounts();
 
-  const [splitwiseTagModalOpen, setSplitwiseTagModalOpen] = useState(false);
+  const [splitsmartTagModalOpen, setSplitSmartTagModalOpen] = useState(false);
   const [bulkAddTagModalOpen, setBulkAddTagModalOpen] = useState(false);
 
   useEffect(() => {
@@ -47,11 +48,11 @@ export function Settings() {
   const navigate = useNavigate();
   const saveKeys = () => {
     if (saved) return;
-    if (!splitwiseAPIKey || !toshlAPIKey) {
+    if (!splitsmartAPIKey || !toshlAPIKey) {
       alert("Please fill in both API keys.");
       return;
     }
-    localStorage.setItem("splitwiseAPIKey", splitwiseAPIKey);
+    localStorage.setItem("splitsmartAPIKey", splitsmartAPIKey);
     localStorage.setItem("toshlAPIKey", toshlAPIKey);
     setSaved(true);
   };
@@ -65,18 +66,28 @@ export function Settings() {
         Settings
       </Typography>
       <Typography variant="h5" component="h2" gutterBottom>
-        {"Configure your Splitwise and Toshl API keys."}
+        {"Configure your SplitSmart and Toshl API keys."}
       </Typography>
       <Box sx={{ m: 2, display: "flex", flexDirection: "column", gap: 2 }}>
-        <InputLabel>Splitwise API Key</InputLabel>
+        <InputLabel>SplitSmart API Key</InputLabel>
+        <Typography variant="body2" color="text.secondary">
+          Mint one in SplitSmart under{" "}
+          <Link
+            href="https://splitsmart.cjx3711.com/app/settings"
+            target="_blank"
+            rel="noopener noreferrer">
+            Settings → API tokens
+          </Link>
+          . The token is shown once, so copy it before leaving that page.
+        </Typography>
         <Input
-          value={splitwiseAPIKey}
+          value={splitsmartAPIKey}
           onChange={(e) => {
-            setSplitwiseAPIKey(e.target.value);
+            setSplitSmartAPIKey(e.target.value);
             setSaved(false);
           }}
           placeholder={
-            placeholderSplitwise ? last10Characters(placeholderSplitwise) : ""
+            placeholderSplitSmart ? last10Characters(placeholderSplitSmart) : ""
           }
           fullWidth
         />
@@ -120,9 +131,9 @@ export function Settings() {
         <Box>
           <Button
             variant="outlined"
-            onClick={() => setSplitwiseTagModalOpen(true)}
+            onClick={() => setSplitSmartTagModalOpen(true)}
           >
-            Configure Splitwise-to-Toshl tag
+            Configure SplitSmart-to-Toshl tag
           </Button>
           {selectedTag && (
             <Chip
@@ -150,9 +161,9 @@ export function Settings() {
       </Stack>
 
       <TagSelectionModal
-        open={splitwiseTagModalOpen}
-        onClose={() => setSplitwiseTagModalOpen(false)}
-        title="Splitwise-to-Toshl tag"
+        open={splitsmartTagModalOpen}
+        onClose={() => setSplitSmartTagModalOpen(false)}
+        title="SplitSmart-to-Toshl tag"
         tags={allTags}
         currentTag={selectedTag}
         onSave={(id) => setSelectedTag(id)}

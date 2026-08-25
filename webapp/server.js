@@ -9,10 +9,12 @@ const __dirname = dirname(__filename);
 
 const app = express();
 
+// SplitSmart sends no CORS headers, so the browser cannot call it directly.
+// This proxy is what makes the frontend's /api/splitsmart/* calls possible.
 app.use(
-  "/api/splitwise",
+  "/api/splitsmart",
   createProxyMiddleware({
-    target: "https://secure.splitwise.com/api",
+    target: "https://splitsmart.cjx3711.com/api/v1",
     changeOrigin: true,
   })
 );

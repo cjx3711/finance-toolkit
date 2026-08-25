@@ -13,15 +13,16 @@ import {
   Typography,
 } from "@mui/material";
 import { useCallback, useMemo, useState } from "react";
-import { SwBulkAddAction } from "../../SplitwiseBulkAdd";
+import { SsBulkAddAction } from "../../SplitSmartBulkAdd";
 import {
-  SwBulkExpenseRow,
+  SsBulkExpenseRow,
   computeSplitShares,
-  formatCost,
-} from "./splitwiseBulkAddTypes";
+  toExpenseBody,
+} from "./splitsmartBulkAddTypes";
 import { useUserAccounts } from "../../hooks/useAccounts";
+import { decimalsFor } from "../../currencyMinor";
 
-function swRowsToCsv(rows: SwBulkExpenseRow[]): string {
+function ssRowsToCsv(rows: SsBulkExpenseRow[]): string {
   const header = "date,description,amount,currency,category";
   const lines = rows.map((r) =>
     `${r.date},${r.description},${r.amount},${r.currency},${r.categoryDisplay}`
@@ -39,20 +40,20 @@ function downloadCsv(csv: string, filename: string) {
   URL.revokeObjectURL(url);
 }
 
-interface StepSwSummaryProps {
-  rows: SwBulkExpenseRow[];
+interface StepSsSummaryProps {
+  rows: SsBulkExpenseRow[];
   selectedIds: Set<string>;
   duplicateCheckedIds: Set<string>;
-  dispatch: React.Dispatch<SwBulkAddAction>;
+  dispatch: React.Dispatch<SsBulkAddAction>;
 }
 
-export function StepSwSummary({
+export function StepSsSummary({
   rows,
   selectedIds,
   duplicateCheckedIds,
   dispatch,
-}: StepSwSummaryProps) {
-  const { userAccounts } = useUserAccounts();
+}: StepSsSummaryProps) {
+  const { userAccounts, currencyDecimals } = useUserAccounts();
   const [submitting, setSubmitting] = useState(false);
   const [progress, setProgress] = useState({ current: 0, total: 0 });
   const [submitResult, setSubmitResult] = useState<{
@@ -90,15 +91,15 @@ export function StepSwSummary({
   const handleSubmit = async () => {
     if (rowsToSubmit.length === 0 || submitting) return;
 
-    const splitwiseAPIKey = localStorage.getItem("splitwiseAPIKey");
-    if (!splitwiseAPIKey) {
-      alert("Splitwise API key not found.");
+    const splitsmartAPIKey = localStorage.getItem("splitsmartAPIKey");
+    if (!splitsmartAPIKey) {
+      alert("SplitSmart API key not found.");
       return;
     }
 
-    const myId = userAccounts.splitwise.id;
+    const myId = userAccounts.splitsmart.id;
     if (!myId) {
-      alert("Could not determine your Splitwise user ID.");
+      alert("Could not determine your SplitSmart user ID.");
       return;
     }
 
@@ -111,28 +112,24 @@ export function StepSwSummary({
 
     for (let i = 0; i < rowsToSubmit.length; i++) {
       const row = rowsToSubmit[i];
-      const shares = computeSplitShares(row);
-
-      const body = {
-        cost: formatCost(row.amount),
-        description: row.description,
-        date: `${row.date}T00:00:00Z`,
-        currency_code: row.currency,
-        category_id: row.categoryId,
-        users__0__user_id: myId,
-        users__0__paid_share: shares.mePaidShare,
-        users__0__owed_share: shares.meOwedShare,
-        users__1__user_id: row.friendId,
-        users__1__paid_share: shares.friendPaidShare,
-        users__1__owed_share: shares.friendOwedShare,
-      };
+      if (!row.friendId) {
+        failed++;
+        console.error("Row has no friend selected:", row._id);
+        setProgress({ current: i + 1, total: rowsToSubmit.length });
+        continue;
+      }
+      const decimals = decimalsFor(row.currency, currencyDecimals);
+      const shares = computeSplitShares(row, decimals);
+      const body = toExpenseBody(row, shares, myId);
 
       try {
-        const res = await fetch("/api/splitwise/v3.0/create_expense", {
+        // A one-on-one expense: group_id stays null and SplitSmart checks that
+        // the participants are exactly the two of us.
+        const res = await fetch(`/api/splitsmart/friends/${row.friendId}/expenses`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            Authorization: `Bearer ${splitwiseAPIKey}`,
+            Authorization: `Bearer ${splitsmartAPIKey}`,
           },
           body: JSON.stringify(body),
         });
@@ -161,8 +158,8 @@ export function StepSwSummary({
 
   const handleDownloadUnprocessed = useCallback(() => {
     if (unprocessedRows.length === 0) return;
-    const csv = swRowsToCsv(unprocessedRows);
-    downloadCsv(csv, "unprocessed_splitwise_expenses.csv");
+    const csv = ssRowsToCsv(unprocessedRows);
+    downloadCsv(csv, "unprocessed_splitsmart_expenses.csv");
   }, [unprocessedRows]);
 
   const progressPercent =
@@ -171,7 +168,7 @@ export function StepSwSummary({
   return (
     <Stack spacing={2}>
       <Typography variant="body1">
-        {rowsToSubmit.length} expense(s) ready to add to Splitwise.
+        {rowsToSubmit.length} expense(s) ready to add to SplitSmart.
       </Typography>
 
       {summaryByCurrency.size > 0 && (
@@ -277,7 +274,7 @@ export function StepSwSummary({
         {!submitResult && (
           <>
             <Button
-              onClick={() => dispatch({ type: "SW_SET_STEP", step: 2 })}
+              onClick={() => dispatch({ type: "SS_SET_STEP", step: 2 })}
               disabled={submitting}>
               Back
             </Button>
@@ -293,7 +290,7 @@ export function StepSwSummary({
           <>
             <Button
               variant="contained"
-              onClick={() => dispatch({ type: "SW_SET_STEP", step: 0 })}>
+              onClick={() => dispatch({ type: "SS_SET_STEP", step: 0 })}>
               Done
             </Button>
             {unprocessedRows.length > 0 && (

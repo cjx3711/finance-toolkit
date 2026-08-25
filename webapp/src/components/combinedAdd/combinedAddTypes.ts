@@ -8,14 +8,14 @@ import {
 } from "../bulkAdd/bulkAddTypes";
 import {
   SplitType,
-  SplitwiseExpense,
-  SwCategory,
-} from "../splitwiseBulkAdd/splitwiseBulkAddTypes";
+  SplitSmartExpense,
+  SsCategory,
+} from "../splitsmartBulkAdd/splitsmartBulkAddTypes";
 
 // --- Types ---
 
-// A unified row carrying both the Toshl side (every row) and the Splitwise
-// side (only used when splitwiseEnabled).
+// A unified row carrying both the Toshl side (every row) and the SplitSmart
+// side (only used when splitsmartEnabled).
 export type CombinedRow = {
   _id: string;
   date: string;
@@ -27,11 +27,11 @@ export type CombinedRow = {
   toshlCategoryDisplay: string;
   tags: BulkTagEntry[];
   matchStatus: "full" | "partial" | "none";
-  // Splitwise side
-  splitwiseEnabled: boolean;
-  swCategoryId: number | null;
-  swCategoryDisplay: string;
-  friendId: number | null;
+  // SplitSmart side
+  splitsmartEnabled: boolean;
+  ssCategoryId: number | null;
+  ssCategoryDisplay: string;
+  friendId: string | null;
   friendDisplay: string;
   splitType: SplitType;
   customPayer: "me" | "them";
@@ -45,7 +45,7 @@ export type CombinedAddState = {
   activeStep: CombinedAddStep;
   csvText: string;
   rows: CombinedRow[];
-  // Master selection = include the row's Toshl entry. Splitwise can only be
+  // Master selection = include the row's Toshl entry. SplitSmart can only be
   // enabled on a selected row.
   selectedIds: Set<string>;
   promptModalOpen: boolean;
@@ -53,7 +53,7 @@ export type CombinedAddState = {
   // Duplicate-check confirmation (rows the user has acknowledged).
   duplicateCheckedIds: Set<string>;
   toshlDuplicateMatches: Map<string, ToshlExpense[]>;
-  swDuplicateMatches: Map<string, SplitwiseExpense[]>;
+  ssDuplicateMatches: Map<string, SplitSmartExpense[]>;
   isLoadingDuplicates: boolean;
   duplicateCheckComplete: boolean;
 };
@@ -64,12 +64,12 @@ export function computeMatchStatusFor(
   return computeMatchStatus(row.toshlCategoryId, row.tags);
 }
 
-// --- Splitwise category matching ---
+// --- SplitSmart category matching ---
 
-function matchSwCategory(
+function matchSsCategory(
   csvValue: string,
-  categories: SwCategory[]
-): SwCategory | null {
+  categories: SsCategory[]
+): SsCategory | null {
   const normalized = normalizeName(csvValue);
   return categories.find((c) => normalizeName(c.name) === normalized) ?? null;
 }
@@ -82,7 +82,7 @@ export function parseCsvToCombinedRows(
   csvText: string,
   toshlCategories: ToshlCategory[],
   allTags: ToshlTag[],
-  swCategories: SwCategory[]
+  ssCategories: SsCategory[]
 ): { rows: CombinedRow[]; errors: string[] } {
   const errors: string[] = [];
   const rows: CombinedRow[] = [];
@@ -97,8 +97,8 @@ export function parseCsvToCombinedRows(
     return { rows, errors };
   }
 
-  // Validate header. `category`/`tags` are Toshl; `sw_category` pre-fills the
-  // Splitwise side (whether a row is actually shared is chosen in the UI).
+  // Validate header. `category`/`tags` are Toshl; `ss_category` pre-fills the
+  // SplitSmart side (whether a row is actually shared is chosen in the UI).
   const header = lines[0].toLowerCase().split(",").map((h) => h.trim());
   const requiredHeaders = ["date", "description", "amount", "currency", "category"];
   const missingHeaders = requiredHeaders.filter((h) => !header.includes(h));
@@ -113,7 +113,7 @@ export function parseCsvToCombinedRows(
   });
 
   const hasTags = "tags" in colIndex;
-  const hasSwCategory = "sw_category" in colIndex;
+  const hasSsCategory = "ss_category" in colIndex;
 
   for (let i = 1; i < lines.length; i++) {
     const cols = lines[i].split(",").map((c) => c.trim());
@@ -132,7 +132,7 @@ export function parseCsvToCombinedRows(
     const currency = (cols[colIndex["currency"]] || "SGD").toUpperCase();
     const categoryVal = cols[colIndex["category"]] ?? "";
     const tagsVal = hasTags ? cols[colIndex["tags"]] ?? "" : "";
-    const swCategoryVal = hasSwCategory ? cols[colIndex["sw_category"]] ?? "" : "";
+    const ssCategoryVal = hasSsCategory ? cols[colIndex["ss_category"]] ?? "" : "";
 
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
       errors.push(`Line ${lineNum}: invalid date "${date}" (expected YYYY-MM-DD)`);
@@ -161,19 +161,19 @@ export function parseCsvToCombinedRows(
       };
     });
 
-    // Splitwise side — always pre-fill the category; the row is only sent to
-    // Splitwise if the user ticks its checkbox in the review step.
-    let swCategoryId: number | null = null;
-    let swCategoryDisplay = "";
-    if (swCategoryVal) {
-      const swMatch = matchSwCategory(swCategoryVal, swCategories);
-      if (swMatch) {
-        swCategoryId = swMatch.id;
-        swCategoryDisplay = swMatch.parentName
-          ? `${swMatch.parentName} › ${swMatch.name}`
-          : swMatch.name;
+    // SplitSmart side — always pre-fill the category; the row is only sent to
+    // SplitSmart if the user ticks its checkbox in the review step.
+    let ssCategoryId: number | null = null;
+    let ssCategoryDisplay = "";
+    if (ssCategoryVal) {
+      const ssMatch = matchSsCategory(ssCategoryVal, ssCategories);
+      if (ssMatch) {
+        ssCategoryId = ssMatch.id;
+        ssCategoryDisplay = ssMatch.parentName
+          ? `${ssMatch.parentName} › ${ssMatch.name}`
+          : ssMatch.name;
       } else {
-        swCategoryDisplay = swCategoryVal;
+        ssCategoryDisplay = ssCategoryVal;
       }
     }
 
@@ -187,9 +187,9 @@ export function parseCsvToCombinedRows(
       toshlCategoryDisplay: catMatch ? catMatch.name : categoryVal,
       tags: tagEntries,
       matchStatus: computeMatchStatus(catMatch ? catMatch.id : null, tagEntries),
-      splitwiseEnabled: false,
-      swCategoryId,
-      swCategoryDisplay,
+      splitsmartEnabled: false,
+      ssCategoryId,
+      ssCategoryDisplay,
       friendId: null,
       friendDisplay: "",
       splitType: "i_paid_50_50",
