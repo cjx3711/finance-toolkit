@@ -267,7 +267,9 @@ export function Friend() {
 
           const expense: Expense = {
             id: e.id,
-            splitwiseId: e.splitwise_id,
+            // ?? null so a server that predates the splitwise_id field
+            // degrades to "no legacy match" rather than comparing undefined.
+            splitwiseId: e.splitwise_id ?? null,
             category: e.category_name ?? "",
             description: e.description,
             currency: e.currency_code,
