@@ -21,7 +21,7 @@ import {
   ToshlTag,
   useUserAccounts,
 } from "../../hooks/useAccounts";
-import { CombinedAddAction } from "../../CombinedAdd";
+import type { CombinedAddAction } from "./combinedAddReducer";
 import { CombinedRow } from "./combinedAddTypes";
 import {
   SplitSmartExpense,

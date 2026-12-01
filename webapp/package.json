@@ -1,7 +1,7 @@
 {
   "name": "finance-toolkit",
   "private": true,
-  "version": "3.0.0",
+  "version": "3.0.2",
   "type": "module",
   "scripts": {
     "dev": "node_modules/.bin/concurrently \"yarn dev:client\" \"yarn dev:server\"",
@@ -16,7 +16,8 @@
     "docker:save": "docker save -o finance-toolkit.tar finance-toolkit",
     "docker:rsync": "rsync -avzP finance-toolkit.tar root@cjx3711.com:/root/projects/finance-toolkit/finance-toolkit.tar",
     "delete-tar": "rm finance-toolkit.tar",
-    "docker:buildx:upload": "yarn docker:buildx && yarn docker:save && yarn docker:rsync && yarn delete-tar"
+    "docker:buildx:upload": "yarn docker:buildx && yarn docker:save && yarn docker:rsync && yarn delete-tar",
+    "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {
     "@emotion/react": "^11.11.4",

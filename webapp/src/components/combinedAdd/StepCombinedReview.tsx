@@ -4,6 +4,11 @@ import {
   Button,
   Checkbox,
   Chip,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  Tooltip,
   FormControlLabel,
   IconButton,
   MenuItem,
@@ -12,6 +17,8 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
+import { EditCombinedCsvDialog } from "./EditCombinedCsvDialog";
 import EditIcon from "@mui/icons-material/Edit";
 import { memo, useCallback, useMemo, useState } from "react";
 import {
@@ -20,16 +27,14 @@ import {
   useUserAccounts,
 } from "../../hooks/useAccounts";
 import { friendName, SplitSmartFriend } from "../../splitsmartApi";
-import { decimalsFor, fromMinor,
-  formatAmount,
-} from "../../currencyMinor";
+import { decimalsFor, fromMinor, formatAmount } from "../../currencyMinor";
 import {
   SsCategory,
   SplitType,
   computeSplitShares,
 } from "../splitsmartBulkAdd/splitsmartBulkAddTypes";
-import { CombinedAddAction } from "../../CombinedAdd";
-import { CombinedRow } from "./combinedAddTypes";
+import type { CombinedAddAction } from "./combinedAddReducer";
+import { CombinedEditorBuffer, CombinedRow } from "./combinedAddTypes";
 import { EditDescriptionModal } from "../bulkAdd/EditDescriptionModal";
 import { EditAmountModal } from "../bulkAdd/EditAmountModal";
 import { CombinedActionToolbar } from "./CombinedActionToolbar";
@@ -37,6 +42,9 @@ import { formatTotalUSD } from "../bulkAdd/currencyUtils";
 import { useReviewRates } from "../bulkAdd/useReviewRates";
 
 interface StepCombinedReviewProps {
+  canUndo: boolean;
+  canRedo: boolean;
+  editorBuffer: CombinedEditorBuffer | null;
   rows: CombinedRow[];
   selectedIds: Set<string>;
   categories: ToshlCategory[];
@@ -56,17 +64,6 @@ const SPLIT_OPTIONS: { value: SplitType; label: string }[] = [
   { value: "custom", label: "Custom" },
 ];
 
-function statusColor(s: CombinedRow["matchStatus"]) {
-  if (s === "full") return "success";
-  if (s === "partial") return "warning";
-  return "error";
-}
-function statusLabel(s: CombinedRow["matchStatus"]) {
-  if (s === "full") return "OK";
-  if (s === "partial") return "Partial";
-  return "Unmatched";
-}
-
 // --- Memoized row ---------------------------------------------------------
 // Each row is memoized so a dispatch that only changes one row (or the
 // selection of one row) re-renders just that row, not the whole list. The
@@ -81,6 +78,7 @@ interface CombinedReviewRowProps {
   ssCategoryOptions: Option<number>[];
   friendOptions: Option<string>[];
   dispatch: React.Dispatch<CombinedAddAction>;
+  onRemove: (row: CombinedRow) => void;
   onEditDescription: (row: CombinedRow) => void;
   onEditAmount: (row: CombinedRow) => void;
 }
@@ -93,6 +91,7 @@ const CombinedReviewRow = memo(function CombinedReviewRow({
   ssCategoryOptions,
   friendOptions,
   dispatch,
+  onRemove,
   onEditDescription,
   onEditAmount,
 }: CombinedReviewRowProps) {
@@ -110,13 +109,15 @@ const CombinedReviewRow = memo(function CombinedReviewRow({
           flexWrap: "wrap",
           alignItems: "center",
           gap: 1.5,
-        }}>
+        }}
+      >
         {/* Identity chunk: select / date / description / amount */}
         <Stack
           direction="row"
           alignItems="center"
           spacing={1}
-          sx={{ flex: "1 1 280px", minWidth: 240 }}>
+          sx={{ flex: "1 1 280px", minWidth: 240 }}
+        >
           <Checkbox
             checked={isSelected}
             onChange={() => dispatch({ type: "TOGGLE_SELECT", id: row._id })}
@@ -129,7 +130,8 @@ const CombinedReviewRow = memo(function CombinedReviewRow({
             direction="row"
             alignItems="center"
             spacing={0.5}
-            sx={{ flexGrow: 1, minWidth: 0 }}>
+            sx={{ flexGrow: 1, minWidth: 0 }}
+          >
             <Typography
               variant="body2"
               sx={{
@@ -137,13 +139,15 @@ const CombinedReviewRow = memo(function CombinedReviewRow({
                 textOverflow: "ellipsis",
                 whiteSpace: "nowrap",
               }}
-              title={row.description}>
+              title={row.description}
+            >
               {row.description}
             </Typography>
             <IconButton
               size="small"
               onClick={() => onEditDescription(row)}
-              aria-label="Edit description">
+              aria-label="Edit description"
+            >
               <EditIcon fontSize="small" />
             </IconButton>
           </Stack>
@@ -155,7 +159,8 @@ const CombinedReviewRow = memo(function CombinedReviewRow({
             <IconButton
               size="small"
               onClick={() => onEditAmount(row)}
-              aria-label="Edit amount">
+              aria-label="Edit amount"
+            >
               <EditIcon fontSize="small" />
             </IconButton>
           </Stack>
@@ -170,15 +175,16 @@ const CombinedReviewRow = memo(function CombinedReviewRow({
             alignItems: "center",
             gap: 1.5,
             flexWrap: "wrap",
-          }}>
+          }}
+        >
           <Autocomplete
             size="small"
             options={categoryOptions}
             getOptionLabel={(o) => o.label}
             value={
               row.toshlCategoryId
-                ? categoryOptions.find((o) => o.id === row.toshlCategoryId) ??
-                  null
+                ? (categoryOptions.find((o) => o.id === row.toshlCategoryId) ??
+                  null)
                 : null
             }
             onChange={(_, value) =>
@@ -224,7 +230,7 @@ const CombinedReviewRow = memo(function CombinedReviewRow({
               <Autocomplete
                 size="small"
                 options={tagOptions.filter(
-                  (opt) => !row.tags.some((t) => t.toshlId === opt.id)
+                  (opt) => !row.tags.some((t) => t.toshlId === opt.id),
                 )}
                 getOptionLabel={(o) => o.label}
                 value={null}
@@ -254,11 +260,21 @@ const CombinedReviewRow = memo(function CombinedReviewRow({
             </Stack>
           </Box>
 
-          <Chip
-            label={statusLabel(row.matchStatus)}
-            color={statusColor(row.matchStatus)}
-            size="small"
-          />
+          {(row.matchStatus !== "full" ||
+            (row.splitsmartEnabled &&
+              (row.friendId === null || row.ssCategoryId === null))) && (
+            <Chip
+              label={
+                row.matchStatus === "none"
+                  ? "Unmatched"
+                  : row.matchStatus === "partial"
+                    ? "Partial match"
+                    : "SplitSmart incomplete"
+              }
+              color="warning"
+              size="small"
+            />
+          )}
         </Box>
 
         {/* SplitSmart toggle chunk */}
@@ -268,11 +284,23 @@ const CombinedReviewRow = memo(function CombinedReviewRow({
             <Checkbox
               checked={row.splitsmartEnabled}
               disabled={!isSelected}
-              onChange={() => dispatch({ type: "TOGGLE_SPLITSMART", id: row._id })}
+              onChange={() =>
+                dispatch({ type: "TOGGLE_SPLITSMART", id: row._id })
+              }
             />
           }
-          label={<Typography variant="body2">Also add to SplitSmart</Typography>}
+          label={<Typography variant="body2">SplitSmart</Typography>}
         />
+        <Tooltip title="Remove row">
+          <IconButton
+            size="small"
+            color="error"
+            aria-label={`Remove row: ${row.description}`}
+            onClick={() => onRemove(row)}
+          >
+            <DeleteOutlineIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
       </Box>
 
       {/* Line 2: SplitSmart sub-line */}
@@ -284,20 +312,22 @@ const CombinedReviewRow = memo(function CombinedReviewRow({
             pl: 1.5,
             borderLeft: 3,
             borderColor: "primary.light",
-          }}>
+          }}
+        >
           <Stack
             direction="row"
             spacing={1.5}
             alignItems="flex-end"
             flexWrap="wrap"
-            useFlexGap>
+            useFlexGap
+          >
             <Autocomplete
               size="small"
               options={friendOptions}
               getOptionLabel={(o) => o.label}
               value={
                 row.friendId !== null
-                  ? friendOptions.find((o) => o.id === row.friendId) ?? null
+                  ? (friendOptions.find((o) => o.id === row.friendId) ?? null)
                   : null
               }
               onChange={(_, value) =>
@@ -332,7 +362,8 @@ const CombinedReviewRow = memo(function CombinedReviewRow({
                   splitType: e.target.value as SplitType,
                 })
               }
-              sx={{ flex: "1 1 200px", minWidth: 180 }}>
+              sx={{ flex: "1 1 200px", minWidth: 180 }}
+            >
               {SPLIT_OPTIONS.map((opt) => (
                 <MenuItem key={opt.value} value={opt.value}>
                   {opt.label}
@@ -346,8 +377,8 @@ const CombinedReviewRow = memo(function CombinedReviewRow({
               getOptionLabel={(o) => o.label}
               value={
                 row.ssCategoryId !== null
-                  ? ssCategoryOptions.find((o) => o.id === row.ssCategoryId) ??
-                    null
+                  ? (ssCategoryOptions.find((o) => o.id === row.ssCategoryId) ??
+                    null)
                   : null
               }
               onChange={(_, value) =>
@@ -372,7 +403,8 @@ const CombinedReviewRow = memo(function CombinedReviewRow({
 
             <Typography
               variant="body2"
-              sx={{ alignSelf: "center", whiteSpace: "nowrap", ml: "auto" }}>
+              sx={{ alignSelf: "center", whiteSpace: "nowrap", ml: "auto" }}
+            >
               Your share: {fromMinor(shares.meOwedMinor, decimals)}{" "}
               {row.currency}
             </Typography>
@@ -385,7 +417,8 @@ const CombinedReviewRow = memo(function CombinedReviewRow({
               alignItems="flex-end"
               sx={{ mt: 1 }}
               flexWrap="wrap"
-              useFlexGap>
+              useFlexGap
+            >
               <TextField
                 select
                 size="small"
@@ -399,9 +432,12 @@ const CombinedReviewRow = memo(function CombinedReviewRow({
                     customPayer: e.target.value as "me" | "them",
                   })
                 }
-                sx={{ width: 120 }}>
+                sx={{ width: 120 }}
+              >
                 <MenuItem value="me">Me</MenuItem>
-                <MenuItem value="them">{row.friendDisplay || "Friend"}</MenuItem>
+                <MenuItem value="them">
+                  {row.friendDisplay || "Friend"}
+                </MenuItem>
               </TextField>
               <TextField
                 size="small"
@@ -446,6 +482,9 @@ const CombinedReviewRow = memo(function CombinedReviewRow({
 });
 
 export function StepCombinedReview({
+  canUndo,
+  canRedo,
+  editorBuffer,
   rows,
   selectedIds,
   categories,
@@ -455,17 +494,23 @@ export function StepCombinedReview({
   dispatch,
 }: StepCombinedReviewProps) {
   const { currencyDecimals } = useUserAccounts();
-  const [editDescriptionRow, setEditDescriptionRow] =
-    useState<CombinedRow | null>(null);
-  const [editAmountRow, setEditAmountRow] = useState<CombinedRow | null>(null);
+  const [removeRow, setRemoveRow] = useState<CombinedRow | null>(null);
+  const editDescriptionRow =
+    editorBuffer?.kind === "description"
+      ? rows.find((row) => row._id === editorBuffer.id)
+      : undefined;
+  const editAmountRow =
+    editorBuffer?.kind === "amount"
+      ? rows.find((row) => row._id === editorBuffer.id)
+      : undefined;
 
   const categoryOptions = useMemo(
     () => categories.map((c) => ({ id: c.id, label: c.name })),
-    [categories]
+    [categories],
   );
   const tagOptions = useMemo(
     () => allTags.map((t) => ({ id: t.id, label: t.name })),
-    [allTags]
+    [allTags],
   );
   const ssCategoryOptions = useMemo(
     () =>
@@ -473,7 +518,7 @@ export function StepCombinedReview({
         id: c.id,
         label: c.parentName ? `${c.parentName} › ${c.name}` : c.name,
       })),
-    [ssCategories]
+    [ssCategories],
   );
   const friendOptions = useMemo(
     () =>
@@ -481,12 +526,12 @@ export function StepCombinedReview({
         id: f.id,
         label: friendName(f),
       })),
-    [friends]
+    [friends],
   );
 
   const selectedRows = useMemo(
     () => rows.filter((r) => selectedIds.has(r._id)),
-    [rows, selectedIds]
+    [rows, selectedIds],
   );
 
   const totalsByCurrency = useMemo(() => {
@@ -505,28 +550,44 @@ export function StepCombinedReview({
     return selectedRows.some(
       (r) =>
         r.toshlCategoryId === null ||
-        (r.splitsmartEnabled && (r.friendId === null || r.ssCategoryId === null))
+        (r.splitsmartEnabled &&
+          (r.friendId === null || r.ssCategoryId === null)),
     );
   }, [selectedRows]);
 
   // Stable callbacks so the memoized rows don't re-render when sibling state
   // (e.g. the edit modals) changes.
   const handleEditDescription = useCallback(
-    (row: CombinedRow) => setEditDescriptionRow(row),
-    []
+    (row: CombinedRow) =>
+      dispatch({
+        type: "SET_EDITOR_BUFFER",
+        buffer: { kind: "description", id: row._id, value: row.description },
+      }),
+    [dispatch],
   );
   const handleEditAmount = useCallback(
-    (row: CombinedRow) => setEditAmountRow(row),
-    []
+    (row: CombinedRow) =>
+      dispatch({
+        type: "SET_EDITOR_BUFFER",
+        buffer: {
+          kind: "amount",
+          id: row._id,
+          amount: row.amount.toString(),
+          currency: row.currency,
+        },
+      }),
+    [dispatch],
   );
 
   const splitsmartSelectedCount = selectedRows.filter(
-    (r) => r.splitsmartEnabled
+    (r) => r.splitsmartEnabled,
   ).length;
 
   return (
     <Stack spacing={2}>
       <CombinedActionToolbar
+        canUndo={canUndo}
+        canRedo={canRedo}
         selectedCount={selectedIds.size}
         rows={rows}
         selectedIds={selectedIds}
@@ -539,8 +600,8 @@ export function StepCombinedReview({
 
       <Box sx={{ p: 1.5, bgcolor: "action.hover", borderRadius: 1 }}>
         <Typography variant="subtitle2" gutterBottom>
-          {selectedIds.size} of {rows.length} selected · {splitsmartSelectedCount}{" "}
-          also to SplitSmart
+          {selectedIds.size} of {rows.length} selected ·{" "}
+          {splitsmartSelectedCount} also to SplitSmart
         </Typography>
         <Stack direction="row" spacing={3} flexWrap="wrap">
           {Array.from(totalsByCurrency.entries()).map(([curr, amt]) => (
@@ -567,6 +628,7 @@ export function StepCombinedReview({
             ssCategoryOptions={ssCategoryOptions}
             friendOptions={friendOptions}
             dispatch={dispatch}
+            onRemove={setRemoveRow}
             onEditDescription={handleEditDescription}
             onEditAmount={handleEditAmount}
           />
@@ -580,7 +642,8 @@ export function StepCombinedReview({
         <Button
           variant="contained"
           onClick={() => dispatch({ type: "SET_STEP", step: 2 })}
-          disabled={selectedIds.size === 0 || hasIncomplete}>
+          disabled={selectedIds.size === 0 || hasIncomplete}
+        >
           Continue
         </Button>
       </Stack>
@@ -597,9 +660,72 @@ export function StepCombinedReview({
         </Typography>
       )}
 
+      <Dialog
+        open={removeRow !== null}
+        onClose={() => setRemoveRow(null)}
+        maxWidth="xs"
+        fullWidth
+        aria-labelledby="remove-row-title"
+      >
+        <DialogTitle id="remove-row-title">Remove this row?</DialogTitle>
+        <DialogContent>
+          <Typography>{removeRow?.description}</Typography>
+          {removeRow && (
+            <Typography variant="body2" color="text.secondary">
+              {removeRow.date} ·{" "}
+              {formatAmount(
+                removeRow.amount,
+                removeRow.currency,
+                currencyDecimals,
+              )}{" "}
+              {removeRow.currency}
+            </Typography>
+          )}
+          <Typography sx={{ mt: 2 }}>
+            This expense will be removed from the draft. You can restore it with
+            Undo.
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button autoFocus onClick={() => setRemoveRow(null)}>
+            Cancel
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            onClick={() => {
+              if (removeRow)
+                dispatch({ type: "REMOVE_ROW", id: removeRow._id });
+              setRemoveRow(null);
+            }}
+          >
+            Remove row
+          </Button>
+        </DialogActions>
+      </Dialog>
+      {editorBuffer?.kind === "csv" && (
+        <EditCombinedCsvDialog
+          value={editorBuffer.value}
+          rows={rows}
+          categories={categories}
+          allTags={allTags}
+          ssCategories={ssCategories}
+          dispatch={dispatch}
+        />
+      )}
       <EditDescriptionModal
-        open={editDescriptionRow !== null}
-        onClose={() => setEditDescriptionRow(null)}
+        open={!!editDescriptionRow}
+        draftValue={
+          editorBuffer?.kind === "description" ? editorBuffer.value : undefined
+        }
+        onDraftChange={(value) => {
+          if (editorBuffer?.kind === "description")
+            dispatch({
+              type: "SET_EDITOR_BUFFER",
+              buffer: { ...editorBuffer, value },
+            });
+        }}
+        onClose={() => dispatch({ type: "SET_EDITOR_BUFFER", buffer: null })}
         currentValue={editDescriptionRow?.description ?? ""}
         onSave={(value) => {
           if (editDescriptionRow) {
@@ -612,8 +738,21 @@ export function StepCombinedReview({
         }}
       />
       <EditAmountModal
-        open={editAmountRow !== null}
-        onClose={() => setEditAmountRow(null)}
+        open={!!editAmountRow}
+        draftAmount={
+          editorBuffer?.kind === "amount" ? editorBuffer.amount : undefined
+        }
+        draftCurrency={
+          editorBuffer?.kind === "amount" ? editorBuffer.currency : undefined
+        }
+        onDraftChange={(amount, currency) => {
+          if (editorBuffer?.kind === "amount")
+            dispatch({
+              type: "SET_EDITOR_BUFFER",
+              buffer: { ...editorBuffer, amount, currency },
+            });
+        }}
+        onClose={() => dispatch({ type: "SET_EDITOR_BUFFER", buffer: null })}
         currentAmount={editAmountRow?.amount ?? 0}
         currentCurrency={editAmountRow?.currency ?? "USD"}
         onSave={(amount, currency) => {

@@ -8,14 +8,21 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { useMemo } from "react";
+import UndoIcon from "@mui/icons-material/Undo";
+import RedoIcon from "@mui/icons-material/Redo";
+import { useMemo, useState } from "react";
 import { ToshlCategory, ToshlTag } from "../../hooks/useAccounts";
 import { friendName, SplitSmartFriend } from "../../splitsmartApi";
-import { SsCategory, SplitType } from "../splitsmartBulkAdd/splitsmartBulkAddTypes";
-import { CombinedAddAction } from "../../CombinedAdd";
-import { CombinedRow } from "./combinedAddTypes";
+import {
+  SsCategory,
+  SplitType,
+} from "../splitsmartBulkAdd/splitsmartBulkAddTypes";
+import type { CombinedAddAction } from "./combinedAddReducer";
+import { CombinedRow, combinedRowsToCsv } from "./combinedAddTypes";
 
 interface CombinedActionToolbarProps {
+  canUndo: boolean;
+  canRedo: boolean;
   selectedCount: number;
   rows: CombinedRow[];
   selectedIds: Set<string>;
@@ -33,16 +40,9 @@ const SPLIT_OPTIONS: { value: SplitType; label: string }[] = [
   { value: "i_owe_them_all", label: "I owe other party everything" },
 ];
 
-function rowsToCsv(rows: CombinedRow[]): string {
-  const header = "date,description,amount,currency,category,tags,ss_category";
-  const lines = rows.map((r) => {
-    const tags = r.tags.map((t) => t.display).join("|");
-    return `${r.date},${r.description},${r.amount},${r.currency},${r.toshlCategoryDisplay},${tags},${r.ssCategoryDisplay}`;
-  });
-  return [header, ...lines].join("\n");
-}
-
 export function CombinedActionToolbar({
+  canUndo,
+  canRedo,
   selectedCount,
   rows,
   selectedIds,
@@ -54,12 +54,12 @@ export function CombinedActionToolbar({
 }: CombinedActionToolbarProps) {
   const categoryOptions = useMemo(
     () => categories.map((c) => ({ id: c.id, label: c.name })),
-    [categories]
+    [categories],
   );
 
   const tagOptions = useMemo(
     () => allTags.map((t) => ({ id: t.id, label: t.name })),
-    [allTags]
+    [allTags],
   );
 
   const ssCategoryOptions = useMemo(
@@ -68,7 +68,7 @@ export function CombinedActionToolbar({
         id: c.id,
         label: c.parentName ? `${c.parentName} › ${c.name}` : c.name,
       })),
-    [ssCategories]
+    [ssCategories],
   );
 
   const friendOptions = useMemo(
@@ -77,9 +77,48 @@ export function CombinedActionToolbar({
         id: f.id,
         label: friendName(f),
       })),
-    [friends]
+    [friends],
   );
 
+  const [selectionKind, setSelectionKind] = useState<
+    "category" | "tag" | "ssCategory"
+  >("category");
+  const [selectionValue, setSelectionValue] = useState<string | null>(null);
+  const selectionOptions = useMemo(() => {
+    const options = new Map<string, string>();
+    for (const row of rows) {
+      if (selectionKind === "tag") {
+        for (const tag of row.tags)
+          options.set(tag.toshlId ?? `name:${tag.display}`, tag.display);
+      } else if (selectionKind === "category") {
+        options.set(
+          row.toshlCategoryId ?? `name:${row.toshlCategoryDisplay}`,
+          row.toshlCategoryDisplay || "Uncategorized",
+        );
+      } else {
+        options.set(
+          row.ssCategoryId?.toString() ?? `name:${row.ssCategoryDisplay}`,
+          row.ssCategoryDisplay || "Uncategorized",
+        );
+      }
+    }
+    return [...options]
+      .map(([id, label]) => ({ id, label }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }, [rows, selectionKind]);
+  const matchingIds = rows
+    .filter((row) =>
+      selectionKind === "tag"
+        ? row.tags.some(
+            (tag) => (tag.toshlId ?? `name:${tag.display}`) === selectionValue,
+          )
+        : selectionKind === "category"
+          ? (row.toshlCategoryId ?? `name:${row.toshlCategoryDisplay}`) ===
+            selectionValue
+          : (row.ssCategoryId?.toString() ??
+              `name:${row.ssCategoryDisplay}`) === selectionValue,
+    )
+    .map((row) => row._id);
   const noneSelected = selectedCount === 0;
 
   return (
@@ -89,17 +128,84 @@ export function CombinedActionToolbar({
           {selectedCount} selected
         </Typography>
 
+        <Stack
+          direction="row"
+          spacing={2}
+          flexWrap="wrap"
+          useFlexGap
+          alignItems="center"
+        >
+          <TextField
+            select
+            size="small"
+            label="Select by"
+            value={selectionKind}
+            sx={{ minWidth: 180 }}
+            onChange={(event) => {
+              setSelectionKind(event.target.value as typeof selectionKind);
+              setSelectionValue(null);
+            }}
+          >
+            <MenuItem value="category">Toshl category</MenuItem>
+            <MenuItem value="tag">Tag</MenuItem>
+            <MenuItem value="ssCategory">SplitSmart category</MenuItem>
+          </TextField>
+          <Autocomplete
+            size="small"
+            options={selectionOptions}
+            getOptionLabel={(option) => option.label}
+            isOptionEqualToValue={(a, b) => a.id === b.id}
+            value={
+              selectionOptions.find((option) => option.id === selectionValue) ??
+              null
+            }
+            onChange={(_, value) => setSelectionValue(value?.id ?? null)}
+            sx={{ minWidth: 230 }}
+            renderInput={(params) => (
+              <TextField {...params} label="Matching value" />
+            )}
+          />
+          <Button
+            variant="outlined"
+            disabled={!matchingIds.length}
+            onClick={() =>
+              dispatch({
+                type: "SELECT_MATCHING",
+                ids: matchingIds,
+                mode: "only",
+              })
+            }
+          >
+            Select only matches ({matchingIds.length})
+          </Button>
+          <Button
+            disabled={!matchingIds.length}
+            onClick={() =>
+              dispatch({
+                type: "SELECT_MATCHING",
+                ids: matchingIds,
+                mode: "add",
+              })
+            }
+          >
+            Add matches to selection
+          </Button>
+        </Stack>
+        <Divider />
+
         {/* Toshl bulk controls */}
         <Stack
           direction="row"
           spacing={2}
           alignItems="center"
           flexWrap="wrap"
-          useFlexGap>
+          useFlexGap
+        >
           <Typography
             variant="overline"
             color="text.secondary"
-            sx={{ minWidth: 70 }}>
+            sx={{ minWidth: 70 }}
+          >
             Toshl
           </Typography>
           <Autocomplete
@@ -133,7 +239,10 @@ export function CombinedActionToolbar({
               if (values.length > 0) {
                 dispatch({
                   type: "BULK_ADD_TAGS",
-                  tags: values.map((v) => ({ toshlId: v.id, display: v.label })),
+                  tags: values.map((v) => ({
+                    toshlId: v.id,
+                    display: v.label,
+                  })),
                 });
               }
             }}
@@ -149,11 +258,13 @@ export function CombinedActionToolbar({
           spacing={2}
           alignItems="center"
           flexWrap="wrap"
-          useFlexGap>
+          useFlexGap
+        >
           <Typography
             variant="overline"
             color="text.secondary"
-            sx={{ minWidth: 70 }}>
+            sx={{ minWidth: 70 }}
+          >
             SplitSmart
           </Typography>
           <Button
@@ -162,7 +273,8 @@ export function CombinedActionToolbar({
             disabled={noneSelected}
             onClick={() =>
               dispatch({ type: "BULK_SET_SPLITSMART", enabled: true })
-            }>
+            }
+          >
             Enable for selected
           </Button>
           <Button
@@ -171,7 +283,8 @@ export function CombinedActionToolbar({
             disabled={noneSelected}
             onClick={() =>
               dispatch({ type: "BULK_SET_SPLITSMART", enabled: false })
-            }>
+            }
+          >
             Disable for selected
           </Button>
           <Autocomplete
@@ -189,7 +302,9 @@ export function CombinedActionToolbar({
                 });
               }
             }}
-            renderInput={(params) => <TextField {...params} label="Set Friend" />}
+            renderInput={(params) => (
+              <TextField {...params} label="Set Friend" />
+            )}
           />
           <TextField
             select
@@ -203,7 +318,8 @@ export function CombinedActionToolbar({
               if (val) {
                 dispatch({ type: "BULK_SET_SPLIT_TYPE", splitType: val });
               }
-            }}>
+            }}
+          >
             <MenuItem value="" disabled>
               — pick split —
             </MenuItem>
@@ -229,12 +345,29 @@ export function CombinedActionToolbar({
               }
             }}
             renderInput={(params) => (
-              <TextField {...params} label="Set SW Category" />
+              <TextField {...params} label="Set SplitSmart category" />
             )}
           />
         </Stack>
 
         <Divider />
+
+        <Stack direction="row" spacing={1}>
+          <Button
+            startIcon={<UndoIcon />}
+            disabled={!canUndo}
+            onClick={() => dispatch({ type: "UNDO" })}
+          >
+            Undo
+          </Button>
+          <Button
+            startIcon={<RedoIcon />}
+            disabled={!canRedo}
+            onClick={() => dispatch({ type: "REDO" })}
+          >
+            Redo
+          </Button>
+        </Stack>
 
         {/* Selection utilities */}
         <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
@@ -242,20 +375,23 @@ export function CombinedActionToolbar({
             size="small"
             variant="outlined"
             disabled={selectedCount === rows.length}
-            onClick={() => dispatch({ type: "SELECT_ALL" })}>
+            onClick={() => dispatch({ type: "SELECT_ALL" })}
+          >
             Select All
           </Button>
           <Button
             size="small"
             variant="outlined"
-            onClick={() => dispatch({ type: "INVERT_SELECTION" })}>
+            onClick={() => dispatch({ type: "INVERT_SELECTION" })}
+          >
             Invert Selection
           </Button>
           <Button
             size="small"
             variant="outlined"
             disabled={noneSelected}
-            onClick={() => dispatch({ type: "DESELECT_ALL" })}>
+            onClick={() => dispatch({ type: "DESELECT_ALL" })}
+          >
             Deselect All
           </Button>
           <Button
@@ -265,9 +401,21 @@ export function CombinedActionToolbar({
             onClick={() => {
               const selected = rows.filter((r) => selectedIds.has(r._id));
               if (selected.length === 0) return;
-              navigator.clipboard.writeText(rowsToCsv(selected));
-            }}>
+              navigator.clipboard.writeText(combinedRowsToCsv(selected));
+            }}
+          >
             Copy Selection as CSV
+          </Button>
+          <Button
+            variant="outlined"
+            onClick={() =>
+              dispatch({
+                type: "SET_EDITOR_BUFFER",
+                buffer: { kind: "csv", value: combinedRowsToCsv(rows, true) },
+              })
+            }
+          >
+            Edit CSV
           </Button>
         </Stack>
       </Stack>

@@ -14,8 +14,8 @@ import {
   Typography,
 } from "@mui/material";
 import { useCallback, useMemo, useState } from "react";
-import { CombinedAddAction } from "../../CombinedAdd";
-import { CombinedRow } from "./combinedAddTypes";
+import type { CombinedAddAction } from "./combinedAddReducer";
+import { CombinedAddState, CombinedRow } from "./combinedAddTypes";
 import {
   computeSplitShares,
   toExpenseBody,
@@ -51,26 +51,25 @@ interface StepCombinedSummaryProps {
   rows: CombinedRow[];
   selectedIds: Set<string>;
   duplicateCheckedIds: Set<string>;
-  dispatch: React.Dispatch<CombinedAddAction>;
+  dispatch: (action: CombinedAddAction) => boolean;
+  submission: CombinedAddState["submission"];
+  onSubmittingChange: (submitting: boolean) => void;
 }
-
-type SubmitResult = {
-  ssCreated: number;
-  toshlCreated: number;
-  failed: number;
-};
 
 export function StepCombinedSummary({
   rows,
   selectedIds,
   duplicateCheckedIds,
   dispatch,
+  submission,
+  onSubmittingChange,
 }: StepCombinedSummaryProps) {
   const { userAccounts, selectedTag, bulkAddTag, currencyDecimals } =
     useUserAccounts();
   const [submitting, setSubmitting] = useState(false);
-  const [progress, setProgress] = useState({ current: 0, total: 0 });
-  const [submitResult, setSubmitResult] = useState<SubmitResult | null>(null);
+  const progress = submission ?? { current: 0, total: 0 };
+  const submitResult = submission?.status === "finished" ? submission : null;
+  const interrupted = submission?.status === "running" && !submitting;
 
   const rowsToSubmit = useMemo(() => {
     return rows.filter(
@@ -79,13 +78,13 @@ export function StepCombinedSummary({
         duplicateCheckedIds.has(r._id) &&
         r.toshlCategoryId !== null &&
         (!r.splitsmartEnabled ||
-          (r.friendId !== null && r.ssCategoryId !== null))
+          (r.friendId !== null && r.ssCategoryId !== null)),
     );
   }, [rows, selectedIds, duplicateCheckedIds]);
 
   const splitsmartCount = useMemo(
     () => rowsToSubmit.filter((r) => r.splitsmartEnabled).length,
-    [rowsToSubmit]
+    [rowsToSubmit],
   );
 
   const summaryByCurrency = useMemo(() => {
@@ -101,7 +100,7 @@ export function StepCombinedSummary({
     rowsToSubmit.some((r) => !r.splitsmartEnabled) && !bulkAddTag;
 
   const handleSubmit = async () => {
-    if (rowsToSubmit.length === 0 || submitting) return;
+    if (rowsToSubmit.length === 0 || submitting || submission) return;
 
     const toshlAPIKey = localStorage.getItem("toshlAPIKey");
     if (!toshlAPIKey) {
@@ -124,19 +123,45 @@ export function StepCombinedSummary({
       return;
     }
 
+    const saved = dispatch({
+      type: "SET_SUBMISSION",
+      submission: {
+        status: "running",
+        current: 0,
+        total: rowsToSubmit.length,
+        ssCreated: 0,
+        toshlCreated: 0,
+        failed: 0,
+      },
+    });
+    if (!saved) {
+      dispatch({ type: "SET_SUBMISSION", submission: null });
+      return;
+    }
     setSubmitting(true);
-    setProgress({ current: 0, total: rowsToSubmit.length });
-    setSubmitResult(null);
+    onSubmittingChange(true);
 
     let ssCreated = 0;
     let toshlCreated = 0;
     let failed = 0;
+    const saveProgress = (current: number) =>
+      dispatch({
+        type: "SET_SUBMISSION",
+        submission: {
+          status: "running",
+          current,
+          total: rowsToSubmit.length,
+          ssCreated,
+          toshlCreated,
+          failed,
+        },
+      });
 
     const createToshlEntry = async (
       row: CombinedRow,
       amount: number,
       tagIds: string[],
-      extra?: { expense_id: string; friends: string[] }
+      extra?: { expense_id: string; friends: string[] },
     ): Promise<boolean> => {
       const data = {
         amount: -Math.abs(amount),
@@ -172,7 +197,7 @@ export function StepCombinedSummary({
         const body = toExpenseBody(
           { ...row, categoryId: row.ssCategoryId },
           shares,
-          myId
+          myId,
         );
 
         let expenseId: string | null = null;
@@ -186,7 +211,7 @@ export function StepCombinedSummary({
                 Authorization: `Bearer ${splitsmartAPIKey}`,
               },
               body: JSON.stringify(body),
-            }
+            },
           );
           if (res.ok) {
             // 201 { id }, a ULID.
@@ -202,10 +227,11 @@ export function StepCombinedSummary({
         if (expenseId === null) {
           // SplitSmart failed — skip the dependent Toshl entry.
           failed++;
-          setProgress({ current: i + 1, total: rowsToSubmit.length });
+          saveProgress(i + 1);
           continue;
         }
         ssCreated++;
+        saveProgress(i);
 
         // 2. Create the Toshl entry for my share, linked to the SplitSmart expense.
         // A share of zero minor units means I owe nothing, so there is nothing
@@ -240,11 +266,22 @@ export function StepCombinedSummary({
         else failed++;
       }
 
-      setProgress({ current: i + 1, total: rowsToSubmit.length });
+      saveProgress(i + 1);
     }
 
-    setSubmitResult({ ssCreated, toshlCreated, failed });
+    dispatch({
+      type: "SET_SUBMISSION",
+      submission: {
+        status: "finished",
+        current: rowsToSubmit.length,
+        total: rowsToSubmit.length,
+        ssCreated,
+        toshlCreated,
+        failed,
+      },
+    });
     setSubmitting(false);
+    onSubmittingChange(false);
   };
 
   const unprocessedRows = useMemo(() => {
@@ -262,6 +299,14 @@ export function StepCombinedSummary({
 
   return (
     <Stack spacing={2}>
+      {interrupted && (
+        <Alert severity="warning">
+          This submission was interrupted. Saved progress: {progress.current} of{" "}
+          {progress.total} rows processed. Some requests may have succeeded
+          before the page closed. Check Toshl and SplitSmart before creating a
+          new draft for any remaining expenses; this draft will not resend them.
+        </Alert>
+      )}
       <Typography variant="body1">
         {rowsToSubmit.length} expense(s) ready — {splitsmartCount} also to
         SplitSmart.
@@ -370,11 +415,12 @@ export function StepCombinedSummary({
       )}
 
       <Stack direction="row" spacing={2}>
-        {!submitResult && (
+        {!submission && (
           <>
             <Button
               onClick={() => dispatch({ type: "SET_STEP", step: 2 })}
-              disabled={submitting}>
+              disabled={submitting}
+            >
               Back
             </Button>
             <Button
@@ -385,7 +431,8 @@ export function StepCombinedSummary({
                 rowsToSubmit.length === 0 ||
                 missingBulkTag ||
                 missingSplitSmartTag
-              }>
+              }
+            >
               {submitting ? "Submitting…" : "Submit all"}
             </Button>
           </>
@@ -394,8 +441,11 @@ export function StepCombinedSummary({
           <>
             <Button
               variant="contained"
-              onClick={() => dispatch({ type: "SET_STEP", step: 0 })}>
-              Done
+              onClick={() =>
+                downloadCsv(rowsToCsv(rows), "submitted_draft.csv")
+              }
+            >
+              Download CSV
             </Button>
             {unprocessedRows.length > 0 && (
               <Button variant="outlined" onClick={handleDownloadUnprocessed}>

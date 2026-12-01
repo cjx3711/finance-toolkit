@@ -41,7 +41,28 @@ export type CombinedRow = {
 
 export type CombinedAddStep = 0 | 1 | 2 | 3;
 
+export type CombinedEditorBuffer =
+  | { kind: "csv"; value: string }
+  | { kind: "description"; id: string; value: string }
+  | { kind: "amount"; id: string; amount: string; currency: string };
+
+export type CombinedReviewSnapshot = {
+  rows: CombinedRow[];
+  selectedIds: string[];
+};
+
 export type CombinedAddState = {
+  undoStack: CombinedReviewSnapshot[];
+  redoStack: CombinedReviewSnapshot[];
+  editorBuffer: CombinedEditorBuffer | null;
+  submission: {
+    status: "running" | "finished";
+    ssCreated: number;
+    toshlCreated: number;
+    failed: number;
+    current: number;
+    total: number;
+  } | null;
   activeStep: CombinedAddStep;
   csvText: string;
   rows: CombinedRow[];
@@ -59,7 +80,7 @@ export type CombinedAddState = {
 };
 
 export function computeMatchStatusFor(
-  row: Pick<CombinedRow, "toshlCategoryId" | "tags">
+  row: Pick<CombinedRow, "toshlCategoryId" | "tags">,
 ): "full" | "partial" | "none" {
   return computeMatchStatus(row.toshlCategoryId, row.tags);
 }
@@ -68,29 +89,130 @@ export function computeMatchStatusFor(
 
 function matchSsCategory(
   csvValue: string,
-  categories: SsCategory[]
+  categories: SsCategory[],
 ): SsCategory | null {
   const normalized = normalizeName(csvValue);
-  return categories.find((c) => normalizeName(c.name) === normalized) ?? null;
+  return (
+    categories.find(
+      (c) =>
+        normalizeName(c.name) === normalized ||
+        normalizeName(c.parentName ? `${c.parentName} › ${c.name}` : c.name) ===
+          normalized,
+    ) ?? null
+  );
+}
+
+export function sortCombinedRows(rows: CombinedRow[]): CombinedRow[] {
+  return [...rows].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+export function combinedRowsToCsv(
+  rows: CombinedRow[],
+  includeIds = false,
+): string {
+  const escape = (value: string | number) => {
+    const text = String(value);
+    return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  };
+  const header = [
+    "date",
+    "description",
+    "amount",
+    "currency",
+    "category",
+    "tags",
+    "ss_category",
+  ];
+  if (includeIds) header.push("row_id");
+  return [
+    header.join(","),
+    ...rows.map((row) => {
+      const values: (string | number)[] = [
+        row.date,
+        row.description,
+        row.amount,
+        row.currency,
+        row.toshlCategoryDisplay,
+        row.tags.map((tag) => tag.display).join("|"),
+        row.ssCategoryDisplay,
+      ];
+      if (includeIds) values.push(row._id);
+      return values.map(escape).join(",");
+    }),
+  ].join("\n");
+}
+
+// Parse quoted commas, escaped quotes and multiline descriptions without losing data.
+function readCsv(text: string): string[][] {
+  const records: string[][] = [];
+  let record: string[] = [];
+  let field = "";
+  let quoted = false;
+  let closedQuote = false;
+  const finishField = () => {
+    record.push(field);
+    field = "";
+    closedQuote = false;
+  };
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    if (quoted) {
+      if (char === '"') {
+        if (text[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else {
+          quoted = false;
+          closedQuote = true;
+        }
+      } else field += char;
+    } else if (char === ",") {
+      finishField();
+    } else if (char === "\n" || char === "\r") {
+      if (char === "\r" && text[i + 1] === "\n") i++;
+      finishField();
+      if (record.some((value) => value.trim())) records.push(record);
+      record = [];
+    } else if (char === '"' && !field.trim() && !closedQuote) {
+      field = "";
+      quoted = true;
+    } else if (closedQuote) {
+      if (char.trim())
+        throw new Error("Unexpected text after a closing quote.");
+    } else {
+      if (char === '"')
+        throw new Error(
+          "Quotes inside a field must be escaped as two quotes inside a quoted field.",
+        );
+      field += char;
+    }
+  }
+  if (quoted) throw new Error("Unclosed quoted CSV field.");
+  finishField();
+  if (record.some((value) => value.trim())) records.push(record);
+  return records;
 }
 
 // --- CSV parsing ---
-
-let rowIdCounter = 0;
 
 export function parseCsvToCombinedRows(
   csvText: string,
   toshlCategories: ToshlCategory[],
   allTags: ToshlTag[],
-  ssCategories: SsCategory[]
+  ssCategories: SsCategory[],
+  editingRows?: CombinedRow[],
 ): { rows: CombinedRow[]; errors: string[] } {
   const errors: string[] = [];
   const rows: CombinedRow[] = [];
 
-  const lines = csvText
-    .split("\n")
-    .map((l) => l.trim())
-    .filter((l) => l.length > 0);
+  let lines: string[][];
+  try {
+    lines = readCsv(csvText.replace(/^\uFEFF/, ""));
+  } catch (error) {
+    return { rows: [], errors: [String(error)] };
+  }
+  const originals = new Map(editingRows?.map((row) => [row._id, row]));
+  const seenIds = new Set<string>();
 
   if (lines.length === 0) {
     errors.push("No data found.");
@@ -99,8 +221,22 @@ export function parseCsvToCombinedRows(
 
   // Validate header. `category`/`tags` are Toshl; `ss_category` pre-fills the
   // SplitSmart side (whether a row is actually shared is chosen in the UI).
-  const header = lines[0].toLowerCase().split(",").map((h) => h.trim());
-  const requiredHeaders = ["date", "description", "amount", "currency", "category"];
+  const header = lines[0].map((h) => h.trim().toLowerCase());
+  if (editingRows && !header.includes("row_id")) {
+    return {
+      rows: [],
+      errors: [
+        "Keep the row_id column to preserve row settings. Leave it blank for new rows.",
+      ],
+    };
+  }
+  const requiredHeaders = [
+    "date",
+    "description",
+    "amount",
+    "currency",
+    "category",
+  ];
   const missingHeaders = requiredHeaders.filter((h) => !header.includes(h));
   if (missingHeaders.length > 0) {
     errors.push(`Missing headers: ${missingHeaders.join(", ")}`);
@@ -116,33 +252,41 @@ export function parseCsvToCombinedRows(
   const hasSsCategory = "ss_category" in colIndex;
 
   for (let i = 1; i < lines.length; i++) {
-    const cols = lines[i].split(",").map((c) => c.trim());
+    const cols = lines[i];
     const lineNum = i + 1;
 
-    if (cols.length < requiredHeaders.length) {
+    if (cols.length < requiredHeaders.length || cols.length > header.length) {
       errors.push(
-        `Line ${lineNum}: expected at least ${requiredHeaders.length} columns, got ${cols.length}`
+        `Line ${lineNum}: expected at least ${requiredHeaders.length} columns, got ${cols.length}`,
       );
       continue;
     }
 
-    const date = cols[colIndex["date"]];
-    const description = cols[colIndex["description"]];
-    const amountStr = cols[colIndex["amount"]];
-    const currency = (cols[colIndex["currency"]] || "SGD").toUpperCase();
+    const date = (cols[colIndex["date"]] ?? "").trim();
+    const description = cols[colIndex["description"]] ?? "";
+    const amountStr = (cols[colIndex["amount"]] ?? "").trim();
+    const currency = (cols[colIndex["currency"]] || "SGD").trim().toUpperCase();
     const categoryVal = cols[colIndex["category"]] ?? "";
-    const tagsVal = hasTags ? cols[colIndex["tags"]] ?? "" : "";
-    const ssCategoryVal = hasSsCategory ? cols[colIndex["ss_category"]] ?? "" : "";
+    const tagsVal = hasTags ? (cols[colIndex["tags"]] ?? "") : "";
+    const ssCategoryVal = hasSsCategory
+      ? (cols[colIndex["ss_category"]] ?? "")
+      : "";
 
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      errors.push(`Line ${lineNum}: invalid date "${date}" (expected YYYY-MM-DD)`);
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+      !Number.isFinite(Date.parse(date)) ||
+      new Date(date).toISOString().slice(0, 10) !== date
+    ) {
+      errors.push(
+        `Line ${lineNum}: invalid date "${date}" (expected YYYY-MM-DD)`,
+      );
       continue;
     }
 
-    const amount = parseFloat(amountStr);
-    if (isNaN(amount) || amount <= 0) {
+    const amount = Number(amountStr);
+    if (!Number.isFinite(amount) || amount <= 0) {
       errors.push(
-        `Line ${lineNum}: invalid amount "${amountStr}" (expected positive number)`
+        `Line ${lineNum}: invalid amount "${amountStr}" (expected positive number)`,
       );
       continue;
     }
@@ -177,8 +321,17 @@ export function parseCsvToCombinedRows(
       }
     }
 
-    rows.push({
-      _id: `combined_${++rowIdCounter}`,
+    const id = editingRows ? (cols[colIndex["row_id"]] ?? "").trim() : "";
+    const original = originals.get(id);
+    if (id && (!original || seenIds.has(id))) {
+      errors.push(
+        `Line ${lineNum}: unknown or repeated row_id. Keep existing IDs or leave blank for new rows.`,
+      );
+      continue;
+    }
+    if (id) seenIds.add(id);
+    const row: CombinedRow = {
+      _id: original?._id ?? crypto.randomUUID(),
       date,
       description,
       amount,
@@ -186,7 +339,10 @@ export function parseCsvToCombinedRows(
       toshlCategoryId: catMatch ? catMatch.id : null,
       toshlCategoryDisplay: catMatch ? catMatch.name : categoryVal,
       tags: tagEntries,
-      matchStatus: computeMatchStatus(catMatch ? catMatch.id : null, tagEntries),
+      matchStatus: computeMatchStatus(
+        catMatch ? catMatch.id : null,
+        tagEntries,
+      ),
       splitsmartEnabled: false,
       ssCategoryId,
       ssCategoryDisplay,
@@ -196,12 +352,32 @@ export function parseCsvToCombinedRows(
       customPayer: "me",
       myShares: 1,
       theirShares: 1,
-    });
+    };
+    if (original) {
+      Object.assign(row, {
+        splitsmartEnabled: original.splitsmartEnabled,
+        friendId: original.friendId,
+        friendDisplay: original.friendDisplay,
+        splitType: original.splitType,
+        customPayer: original.customPayer,
+        myShares: original.myShares,
+        theirShares: original.theirShares,
+      });
+      // Preserve resolved IDs when a category/tag has disappeared from the latest lookup.
+      if (categoryVal === original.toshlCategoryDisplay)
+        row.toshlCategoryId = original.toshlCategoryId;
+      if (tagsVal === original.tags.map((tag) => tag.display).join("|"))
+        row.tags = original.tags;
+      if (ssCategoryVal === original.ssCategoryDisplay)
+        row.ssCategoryId = original.ssCategoryId;
+      row.matchStatus = computeMatchStatusFor(row);
+    }
+    rows.push(row);
   }
 
-  if (rows.length === 0 && errors.length === 0) {
+  if (rows.length === 0 && errors.length === 0 && !editingRows) {
     errors.push("No valid data rows found.");
   }
 
-  return { rows, errors };
+  return { rows: sortCombinedRows(rows), errors };
 }

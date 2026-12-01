@@ -13,6 +13,8 @@ interface EditDescriptionModalProps {
   onClose: () => void;
   currentValue: string;
   onSave: (value: string) => void;
+  draftValue?: string;
+  onDraftChange?: (value: string) => void;
 }
 
 export function EditDescriptionModal({
@@ -20,14 +22,16 @@ export function EditDescriptionModal({
   onClose,
   currentValue,
   onSave,
+  draftValue,
+  onDraftChange,
 }: EditDescriptionModalProps) {
-  const [value, setValue] = useState(currentValue);
+  const [value, setValue] = useState(draftValue ?? currentValue);
 
   useEffect(() => {
     if (open) {
-      setValue(currentValue);
+      setValue(draftValue ?? currentValue);
     }
-  }, [open, currentValue]);
+  }, [open, currentValue, draftValue]);
 
   const handleSave = () => {
     onSave(value);
@@ -44,7 +48,10 @@ export function EditDescriptionModal({
           multiline
           rows={3}
           value={value}
-          onChange={(e) => setValue(e.target.value)}
+          onChange={(e) => {
+            setValue(e.target.value);
+            onDraftChange?.(e.target.value);
+          }}
           variant="outlined"
         />
       </DialogContent>

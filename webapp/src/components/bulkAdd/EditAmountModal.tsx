@@ -39,6 +39,9 @@ interface EditAmountModalProps {
   currentAmount: number;
   currentCurrency: string;
   onSave: (amount: number, currency: string) => void;
+  draftAmount?: string;
+  draftCurrency?: string;
+  onDraftChange?: (amount: string, currency: string) => void;
 }
 
 export function EditAmountModal({
@@ -47,25 +50,30 @@ export function EditAmountModal({
   currentAmount,
   currentCurrency,
   onSave,
+  draftAmount,
+  draftCurrency,
+  onDraftChange,
 }: EditAmountModalProps) {
-  const [amount, setAmount] = useState(currentAmount.toString());
-  const [currency, setCurrency] = useState(currentCurrency.toUpperCase());
+  const [amount, setAmount] = useState(draftAmount ?? currentAmount.toString());
+  const [currency, setCurrency] = useState(
+    draftCurrency ?? currentCurrency.toUpperCase(),
+  );
   const [usdAmount, setUsdAmount] = useState<number | null>(null);
   const [loadingRate, setLoadingRate] = useState(false);
 
   useEffect(() => {
     if (open) {
-      setAmount(currentAmount.toString());
-      setCurrency(currentCurrency.toUpperCase());
+      setAmount(draftAmount ?? currentAmount.toString());
+      setCurrency(draftCurrency ?? currentCurrency.toUpperCase());
       setUsdAmount(null);
     }
-  }, [open, currentAmount, currentCurrency]);
+  }, [open, currentAmount, currentCurrency, draftAmount, draftCurrency]);
 
   useEffect(() => {
     if (!open) return;
     setLoadingRate(false);
     const numAmount = parseFloat(amount);
-    if (isNaN(numAmount) || numAmount <= 0) {
+    if (!Number.isFinite(numAmount) || numAmount <= 0) {
       setUsdAmount(null);
       return;
     }
@@ -88,7 +96,7 @@ export function EditAmountModal({
 
   const handleSave = () => {
     const numAmount = parseFloat(amount);
-    if (isNaN(numAmount) || numAmount <= 0) {
+    if (!Number.isFinite(numAmount) || numAmount <= 0) {
       return;
     }
     onSave(numAmount, currency);
@@ -106,7 +114,10 @@ export function EditAmountModal({
             type="number"
             fullWidth
             value={amount}
-            onChange={(e) => setAmount(e.target.value)}
+            onChange={(e) => {
+              setAmount(e.target.value);
+              onDraftChange?.(e.target.value, currency);
+            }}
             variant="outlined"
             inputProps={{ step: "0.01", min: "0.01" }}
           />
@@ -115,7 +126,10 @@ export function EditAmountModal({
             label="Currency"
             fullWidth
             value={currency}
-            onChange={(e) => setCurrency(e.target.value)}
+            onChange={(e) => {
+              setCurrency(e.target.value);
+              onDraftChange?.(amount, e.target.value);
+            }}
             variant="outlined"
           >
             {COMMON_CURRENCIES.map((curr) => (
@@ -141,7 +155,7 @@ export function EditAmountModal({
         <Button
           variant="contained"
           onClick={handleSave}
-          disabled={isNaN(parseFloat(amount)) || parseFloat(amount) <= 0}
+          disabled={!Number.isFinite(parseFloat(amount)) || parseFloat(amount) <= 0}
         >
           Save
         </Button>

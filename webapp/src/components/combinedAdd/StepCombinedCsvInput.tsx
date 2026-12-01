@@ -1,10 +1,23 @@
-import { Alert, Box, Button, Stack, TextField } from "@mui/material";
+import { useState } from "react";
+import {
+  Alert,
+  Box,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Stack,
+  TextField,
+} from "@mui/material";
 import { ToshlCategory, ToshlTag } from "../../hooks/useAccounts";
 import { SsCategory } from "../splitsmartBulkAdd/splitsmartBulkAddTypes";
-import { parseCsvToCombinedRows } from "./combinedAddTypes";
-import { CombinedAddAction } from "../../CombinedAdd";
+import { CombinedRow, parseCsvToCombinedRows } from "./combinedAddTypes";
+import type { CombinedAddAction } from "./combinedAddReducer";
 
 interface StepCombinedCsvInputProps {
+  existingRowCount: number;
+  onImport: (rows: CombinedRow[], mode: "add" | "replace" | "new") => void;
   csvText: string;
   parseErrors: string[];
   categories: ToshlCategory[];
@@ -14,6 +27,8 @@ interface StepCombinedCsvInputProps {
 }
 
 export function StepCombinedCsvInput({
+  existingRowCount,
+  onImport,
   csvText,
   parseErrors,
   categories,
@@ -21,18 +36,19 @@ export function StepCombinedCsvInput({
   ssCategories,
   dispatch,
 }: StepCombinedCsvInputProps) {
+  const [pendingRows, setPendingRows] = useState<CombinedRow[] | null>(null);
   const handleParse = () => {
     const { rows, errors } = parseCsvToCombinedRows(
       csvText,
       categories,
       allTags,
-      ssCategories
+      ssCategories,
     );
     if (errors.length > 0) {
       dispatch({ type: "PARSE_CSV", rows: [], errors });
     } else {
-      dispatch({ type: "PARSE_CSV", rows, errors: [] });
-      dispatch({ type: "SET_STEP", step: 1 });
+      if (existingRowCount > 0) setPendingRows(rows);
+      else onImport(rows, "add");
     }
   };
 
@@ -47,7 +63,8 @@ export function StepCombinedCsvInput({
       <Button
         variant="outlined"
         onClick={() => dispatch({ type: "TOGGLE_PROMPT_MODAL" })}
-        sx={{ alignSelf: "flex-start" }}>
+        sx={{ alignSelf: "flex-start" }}
+      >
         Show LLM Prompt
       </Button>
 
@@ -59,7 +76,8 @@ export function StepCombinedCsvInput({
           p: 2,
           fontSize: "0.85rem",
           overflowX: "auto",
-        }}>
+        }}
+      >
         {`date,description,amount,currency,category,tags,ss_category\n2024-01-15,Dinner at restaurant,42.50,SGD,food_drinks,eating_out,dining_out\n2024-01-16,Grab ride,12.00,SGD,transport,grab,transportation`}
       </Box>
 
@@ -69,7 +87,9 @@ export function StepCombinedCsvInput({
         rows={12}
         fullWidth
         value={csvText}
-        onChange={(e) => dispatch({ type: "SET_CSV_TEXT", text: e.target.value })}
+        onChange={(e) =>
+          dispatch({ type: "SET_CSV_TEXT", text: e.target.value })
+        }
         placeholder="date,description,amount,currency,category,tags,ss_category"
       />
 
@@ -80,10 +100,54 @@ export function StepCombinedCsvInput({
       ))}
 
       <Box>
+        {existingRowCount > 0 && (
+          <Button onClick={() => dispatch({ type: "SET_STEP", step: 1 })}>
+            Return to draft ({existingRowCount} rows)
+          </Button>
+        )}
         <Button variant="contained" onClick={handleParse}>
           Parse & Continue
         </Button>
       </Box>
+      <Dialog
+        open={pendingRows !== null}
+        onClose={() => setPendingRows(null)}
+        maxWidth="sm"
+        fullWidth
+      >
+        <DialogTitle>Import into your draft</DialogTitle>
+        <DialogContent>
+          This draft has {existingRowCount} rows. Add the{" "}
+          {pendingRows?.length ?? 0} imported rows, replace the draft, or keep
+          them in a separate draft. Replacing keeps the previous draft as a
+          backup.
+        </DialogContent>
+        <DialogActions sx={{ flexWrap: "wrap" }}>
+          <Button onClick={() => setPendingRows(null)}>Cancel</Button>
+          <Button
+            onClick={() => {
+              if (pendingRows) onImport(pendingRows, "new");
+            }}
+          >
+            New draft
+          </Button>
+          <Button
+            onClick={() => {
+              if (pendingRows) onImport(pendingRows, "replace");
+            }}
+          >
+            Replace draft
+          </Button>
+          <Button
+            variant="contained"
+            onClick={() => {
+              if (pendingRows) onImport(pendingRows, "add");
+            }}
+          >
+            Add to draft
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Stack>
   );
 }

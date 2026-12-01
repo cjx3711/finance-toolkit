@@ -13,6 +13,38 @@ manual typing as possible. Four tools:
 Live at **[finance-toolkit.cjx3711.com](https://finance-toolkit.cjx3711.com)**.
 The old `split2toshl.cjx3711.com` 301s here.
 
+## Combined import drafts
+
+The **Add to Toshl + SplitSmart** editor automatically saves named drafts in
+this browser's localStorage, including pasted CSV, row edits, selections,
+SplitSmart settings, and unfinished description/amount dialogs. Reloading or
+returning to the tool opens the active draft. Duplicate checks run again when
+you resume editing.
+
+Use **Drafts** to switch, **New draft** to start separately, or **Import CSV**
+to add more rows. Importing into an existing draft offers add, replace, and new
+draft choices; replacement retains the previous draft as a backup. Invalid
+CSV and cancelling an import leave existing rows intact. **Download backup**
+exports the draft collection as JSON. Storage failures are shown in the editor.
+
+Imports are sorted by date, oldest first, including additions to an existing
+draft. **Edit CSV** in the review toolbar opens the current rows for direct
+editing. Keep `row_id` values to preserve selections and SplitSmart settings;
+leave them blank for new rows. Save validates the entire CSV before applying
+changes, and unfinished CSV edits survive a reload. Each row also has a
+**Remove** icon with a confirmation dialog. **Undo** and **Redo** restore review
+changes, including removed rows and their settings. Each draft retains its last
+50 changes across reloads; submitting clears history and locks the receipt.
+
+The review toolbar can select matching tags, Toshl categories, or SplitSmart
+categories, either on their own or added to the current selection. Enabling
+SplitSmart on a row without a friend copies the nearest earlier shared row's
+friend.
+
+Submission progress is saved as a receipt. Submitted or interrupted drafts
+cannot resend expenses; check both services before starting a new draft to
+retry an interrupted submission.
+
 ## Backend
 
 Shared expenses come from **[SplitSmart](https://github.com/cjx3711/splitsmart)**
@@ -88,6 +120,7 @@ Typecheck and lint:
 ```bash
 yarn build   # runs tsc
 yarn lint
+yarn test    # draft, import, selection, and autofill regression tests
 ```
 
 ## Deployment
