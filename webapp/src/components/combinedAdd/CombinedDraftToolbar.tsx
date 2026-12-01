@@ -13,6 +13,7 @@ import {
   Typography,
 } from "@mui/material";
 import { CombinedDraft, DraftCollection } from "./combinedDrafts";
+import { formatNumber } from "../../formatNumber";
 
 interface CombinedDraftToolbarProps {
   collection: DraftCollection;
@@ -61,7 +62,7 @@ export function CombinedDraftToolbar({
           >
             {collection.drafts.map((draft) => (
               <MenuItem key={draft.id} value={draft.id}>
-                {draft.name || "Untitled draft"} · {draft.state.rows.length}{" "}
+                {draft.name || "Untitled draft"} · {formatNumber(draft.state.rows.length)}{" "}
                 rows{draft.state.submission ? " · submitted" : ""}
               </MenuItem>
             ))}
@@ -104,7 +105,7 @@ export function CombinedDraftToolbar({
       <Dialog open={confirmDelete} onClose={() => setConfirmDelete(false)}>
         <DialogTitle>Delete this draft?</DialogTitle>
         <DialogContent>
-          “{active.name || "Untitled draft"}” and its {active.state.rows.length}{" "}
+          “{active.name || "Untitled draft"}” and its {formatNumber(active.state.rows.length)}{" "}
           rows will be removed from this browser. This cannot be undone.
         </DialogContent>
         <DialogActions>

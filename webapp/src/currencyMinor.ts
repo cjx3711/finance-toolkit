@@ -1,3 +1,5 @@
+import { formatNumber } from "./formatNumber";
+
 /**
  * Minor-unit money, the way SplitSmart stores it.
  *
@@ -39,7 +41,7 @@ export function toMinor(amount: number, decimals: number): number {
   return negative ? -minor : minor;
 }
 
-/** Integer minor units to a display string. No decimal point when decimals is 0. */
+/** Integer minor units to a plain decimal string. */
 export function fromMinor(minor: number, decimals: number): string {
   const rounded = Math.round(minor);
   const negative = rounded < 0;
@@ -53,6 +55,10 @@ export function fromMinor(minor: number, decimals: number): string {
 /** Same, as a number, for the places that still do arithmetic in major units. */
 export function fromMinorNumber(minor: number, decimals: number): number {
   return Number(fromMinor(minor, decimals));
+}
+
+export function formatMinorAmount(minor: number, decimals: number): string {
+  return formatNumber(fromMinor(minor, decimals));
 }
 
 /**
@@ -87,7 +93,7 @@ export async function fetchCurrencyDecimals(
 }
 
 /**
- * A decimal amount rendered at its currency's own scale: "2838" for JPY,
+ * A decimal amount rendered at its currency's own scale: "2,838" for JPY,
  * "28.38" for USD, "1.005" for KWD. For display only - anything sent to
  * SplitSmart goes as minor units.
  */
@@ -97,5 +103,5 @@ export function formatAmount(
   decimals: CurrencyDecimals
 ): string {
   const places = decimalsFor(currencyCode, decimals);
-  return fromMinor(toMinor(amount, places), places);
+  return formatMinorAmount(toMinor(amount, places), places);
 }

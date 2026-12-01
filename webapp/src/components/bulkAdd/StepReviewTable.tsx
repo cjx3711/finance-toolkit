@@ -25,6 +25,7 @@ import { EditDescriptionModal } from "./EditDescriptionModal";
 import { EditAmountModal } from "./EditAmountModal";
 import { formatTotalUSD, convertToUSD } from "./currencyUtils";
 import { useReviewRates } from "./useReviewRates";
+import { formatNumber } from "../../formatNumber";
 
 interface StepReviewTableProps {
   rows: BulkExpenseRow[];
@@ -106,19 +107,22 @@ export function StepReviewTable({
 
       <Box sx={{ p: 1.5, bgcolor: "action.hover", borderRadius: 1 }}>
         <Typography variant="subtitle2" gutterBottom>
-          {selectedIds.size} of {rows.length} selected
+          {formatNumber(selectedIds.size)} of {formatNumber(rows.length)} selected
         </Typography>
         <Stack direction="row" spacing={3} flexWrap="wrap">
-          {Array.from(totalsByCurrency.selected.entries()).map(([curr, amt]) => (
-            <Typography key={curr} variant="body2">
-              {curr}: {amt.toFixed(2)}
-              {curr !== "USD" && ratesToUSD?.has(curr.toUpperCase()) && (
-                <Typography component="span" variant="body2" color="text.secondary">
-                  {" "}(~${convertToUSD(amt, curr, ratesToUSD)?.toFixed(2)} USD)
-                </Typography>
-              )}
-            </Typography>
-          ))}
+          {Array.from(totalsByCurrency.selected.entries()).map(([curr, amt]) => {
+            const usd = curr !== "USD" && ratesToUSD ? convertToUSD(amt, curr, ratesToUSD) : null;
+            return (
+              <Typography key={curr} variant="body2">
+                {curr}: {formatNumber(amt, 2)}
+                {usd !== null && (
+                  <Typography component="span" variant="body2" color="text.secondary">
+                    {" "}(~${formatNumber(usd, 2)} USD)
+                  </Typography>
+                )}
+              </Typography>
+            );
+          })}
         </Stack>
         {ratesToUSD && (
           <Typography variant="body2" sx={{ mt: 0.5, fontWeight: 500 }}>
@@ -180,7 +184,7 @@ export function StepReviewTable({
                 <TableCell align="right">
                   <Stack direction="row" alignItems="center" spacing={0.5} justifyContent="flex-end">
                     <Typography variant="body2">
-                      {row.amount.toFixed(2)} {row.currency}
+                      {formatNumber(row.amount, 2)} {row.currency}
                     </Typography>
                     <IconButton
                       size="small"

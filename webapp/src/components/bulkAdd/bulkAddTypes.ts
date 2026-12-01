@@ -1,4 +1,5 @@
 import { ToshlCategory, ToshlExpense, ToshlTag } from "../../hooks/useAccounts";
+import { formatNumber } from "../../formatNumber";
 
 // --- Types ---
 
@@ -111,7 +112,7 @@ export function parseCsvToRows(
     const lineNum = i + 1;
 
     if (cols.length < header.length) {
-      errors.push(`Line ${lineNum}: expected ${header.length} columns, got ${cols.length}`);
+      errors.push(`Line ${formatNumber(lineNum)}: expected ${formatNumber(header.length)} columns, got ${formatNumber(cols.length)}`);
       continue;
     }
 
@@ -124,14 +125,14 @@ export function parseCsvToRows(
 
     // Validate date
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      errors.push(`Line ${lineNum}: invalid date "${date}" (expected YYYY-MM-DD)`);
+      errors.push(`Line ${formatNumber(lineNum)}: invalid date "${date}" (expected YYYY-MM-DD)`);
       continue;
     }
 
     // Validate amount
     const amount = parseFloat(amountStr);
     if (isNaN(amount) || amount <= 0) {
-      errors.push(`Line ${lineNum}: invalid amount "${amountStr}" (expected positive number)`);
+      errors.push(`Line ${formatNumber(lineNum)}: invalid amount "${amountStr}" (expected positive number)`);
       continue;
     }
 

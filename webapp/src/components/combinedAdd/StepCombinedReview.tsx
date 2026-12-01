@@ -28,7 +28,7 @@ import {
   useUserAccounts,
 } from "../../hooks/useAccounts";
 import { friendName, SplitSmartFriend } from "../../splitsmartApi";
-import { decimalsFor, fromMinor, formatAmount } from "../../currencyMinor";
+import { decimalsFor, formatMinorAmount, formatAmount } from "../../currencyMinor";
 import {
   SsCategory,
   SplitType,
@@ -45,6 +45,7 @@ import { EditAmountModal } from "../bulkAdd/EditAmountModal";
 import { CombinedActionToolbar } from "./CombinedActionToolbar";
 import { formatTotalUSD } from "../bulkAdd/currencyUtils";
 import { useReviewRates } from "../bulkAdd/useReviewRates";
+import { formatNumber } from "../../formatNumber";
 
 interface StepCombinedReviewProps {
   canUndo: boolean;
@@ -418,7 +419,7 @@ const CombinedReviewRow = memo(function CombinedReviewRow({
               variant="body2"
               sx={{ alignSelf: "center", whiteSpace: "nowrap", ml: "auto" }}
             >
-              Your share: {fromMinor(shares.meOwedMinor, decimals)}{" "}
+              Your share: {formatMinorAmount(shares.meOwedMinor, decimals)}{" "}
               {row.currency}
             </Typography>
           </Stack>
@@ -624,8 +625,8 @@ export function StepCombinedReview({
 
       <Box sx={{ p: 1.5, bgcolor: "action.hover", borderRadius: 1 }}>
         <Typography variant="subtitle2" gutterBottom>
-          {selectedIds.size} of {rows.length} selected ·{" "}
-          {splitsmartSelectedCount} also to SplitSmart
+          {formatNumber(selectedIds.size)} of {formatNumber(rows.length)} selected ·{" "}
+          {formatNumber(splitsmartSelectedCount)} also to SplitSmart
         </Typography>
         <Stack direction="row" spacing={3} flexWrap="wrap">
           {Array.from(totalsByCurrency.entries()).map(([curr, amt]) => (

@@ -21,6 +21,7 @@ import {
 } from "./splitsmartBulkAddTypes";
 import { useUserAccounts } from "../../hooks/useAccounts";
 import { decimalsFor } from "../../currencyMinor";
+import { formatNumber } from "../../formatNumber";
 
 function ssRowsToCsv(rows: SsBulkExpenseRow[]): string {
   const header = "date,description,amount,currency,category";
@@ -168,7 +169,7 @@ export function StepSsSummary({
   return (
     <Stack spacing={2}>
       <Typography variant="body1">
-        {rowsToSubmit.length} expense(s) ready to add to SplitSmart.
+        {formatNumber(rowsToSubmit.length)} expense(s) ready to add to SplitSmart.
       </Typography>
 
       {summaryByCurrency.size > 0 && (
@@ -179,7 +180,7 @@ export function StepSsSummary({
           <Stack direction="row" spacing={2} flexWrap="wrap">
             {Array.from(summaryByCurrency.entries()).map(([curr, amt]) => (
               <Typography key={curr} variant="body2">
-                {curr}: {amt.toFixed(2)}
+                {curr}: {formatNumber(amt, 2)}
               </Typography>
             ))}
           </Stack>
@@ -194,7 +195,7 @@ export function StepSsSummary({
           <Stack direction="row" spacing={2} flexWrap="wrap">
             {Array.from(categoryBreakdown.entries()).map(([cat, count]) => (
               <Typography key={cat} variant="body2">
-                {cat}: {count}
+                {cat}: {formatNumber(count)}
               </Typography>
             ))}
           </Stack>
@@ -219,7 +220,7 @@ export function StepSsSummary({
               <TableRow key={row._id}>
                 <TableCell>{row.date}</TableCell>
                 <TableCell>{row.description}</TableCell>
-                <TableCell align="right">{row.amount.toFixed(2)}</TableCell>
+                <TableCell align="right">{formatNumber(row.amount, 2)}</TableCell>
                 <TableCell>{row.currency}</TableCell>
                 <TableCell>{row.categoryDisplay}</TableCell>
                 <TableCell>{row.friendDisplay}</TableCell>
@@ -229,7 +230,7 @@ export function StepSsSummary({
                   {row.splitType === "they_owe_me_all" && "They owe all"}
                   {row.splitType === "i_owe_them_all" && "I owe all"}
                   {row.splitType === "custom" &&
-                    `Custom (${row.myShares}:${row.theirShares}, ${row.customPayer === "me" ? "I" : "They"} paid)`}
+                    `Custom (${formatNumber(row.myShares)}:${formatNumber(row.theirShares)}, ${row.customPayer === "me" ? "I" : "They"} paid)`}
                 </TableCell>
               </TableRow>
             ))}
@@ -240,7 +241,7 @@ export function StepSsSummary({
       {submitting && (
         <Box>
           <Typography variant="body2" gutterBottom>
-            {progress.current} of {progress.total} added
+            {formatNumber(progress.current)} of {formatNumber(progress.total)} added
           </Typography>
           <LinearProgress variant="determinate" value={progressPercent} />
         </Box>
@@ -248,14 +249,14 @@ export function StepSsSummary({
 
       {submitResult && !submitting && (
         <Alert severity={submitResult.failed > 0 ? "warning" : "success"}>
-          {submitResult.success} added successfully
-          {submitResult.failed > 0 && `, ${submitResult.failed} failed`}
+          {formatNumber(submitResult.success)} added successfully
+          {submitResult.failed > 0 && `, ${formatNumber(submitResult.failed)} failed`}
         </Alert>
       )}
 
       {submitResult && unprocessedRows.length > 0 && (
         <Alert severity="info">
-          {unprocessedRows.length} expense(s) were not processed (unselected or
+          {formatNumber(unprocessedRows.length)} expense(s) were not processed (unselected or
           failed duplicate check).
         </Alert>
       )}
@@ -295,7 +296,7 @@ export function StepSsSummary({
             </Button>
             {unprocessedRows.length > 0 && (
               <Button variant="outlined" onClick={handleDownloadUnprocessed}>
-                Download unprocessed CSV ({unprocessedRows.length})
+                Download unprocessed CSV ({formatNumber(unprocessedRows.length)})
               </Button>
             )}
           </>

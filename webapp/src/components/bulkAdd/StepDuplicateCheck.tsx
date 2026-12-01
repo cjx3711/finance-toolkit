@@ -26,6 +26,7 @@ import {
   findDuplicates,
 } from "./currencyUtils";
 import { ToshlExpense } from "../../hooks/useAccounts";
+import { formatNumber } from "../../formatNumber";
 
 interface StepDuplicateCheckProps {
   rows: BulkExpenseRow[];
@@ -216,7 +217,7 @@ export function StepDuplicateCheck({
                   </TableCell>
                   <TableCell sx={{ whiteSpace: "nowrap" }}>{row.date}</TableCell>
                   <TableCell>{row.description}</TableCell>
-                  <TableCell align="right">{row.amount.toFixed(2)} {row.currency}</TableCell>
+                  <TableCell align="right">{formatNumber(row.amount, 2)} {row.currency}</TableCell>
                   <TableCell>
                     <Stack spacing={0.5}>
                       <Typography variant="body2">
@@ -244,12 +245,12 @@ export function StepDuplicateCheck({
                           size="small"
                           color="warning"
                           onClick={() => setDuplicateModalRow(row)}
-                          aria-label={`${matches.length} possible duplicate(s)`}
+                          aria-label={`${formatNumber(matches.length)} possible duplicate(s)`}
                         >
                           <WarningAmberIcon />
                         </IconButton>
                         <Typography variant="caption" color="text.secondary">
-                          {matches.length}
+                          {formatNumber(matches.length)}
                         </Typography>
                       </Stack>
                     ) : (

@@ -11,7 +11,7 @@ import {
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AccountState, useUserAccounts } from "./hooks/useAccounts";
-import { decimalsFor, fromMinor } from "./currencyMinor";
+import { decimalsFor, formatMinorAmount } from "./currencyMinor";
 import { friendName, SplitSmartFriend } from "./splitsmartApi";
 
 const FriendRow = styled(Box)(({ theme }) => ({
@@ -102,7 +102,7 @@ export function Friends() {
                   {friend.balances
                     .map(
                       (balance) =>
-                        `${fromMinor(
+                        `${formatMinorAmount(
                           balance.amountMinor,
                           decimalsFor(balance.currencyCode, currencyDecimals)
                         )} ${balance.currencyCode}`

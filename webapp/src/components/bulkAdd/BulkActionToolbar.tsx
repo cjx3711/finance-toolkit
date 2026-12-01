@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import { ToshlCategory, ToshlTag } from "../../hooks/useAccounts";
 import { BulkAddAction } from "../../BulkAdd";
 import { BulkExpenseRow } from "./bulkAddTypes";
+import { formatNumber } from "../../formatNumber";
 
 interface BulkActionToolbarProps {
   selectedCount: number;
@@ -45,7 +46,7 @@ export function BulkActionToolbar({
       elevation={2}
       sx={{ p: 2, mb: 2, display: "flex", alignItems: "center", gap: 2, flexWrap: "wrap" }}>
       <Typography variant="body2" sx={{ fontWeight: "bold", whiteSpace: "nowrap" }}>
-        {selectedCount} selected
+        {formatNumber(selectedCount)} selected
       </Typography>
 
       <Autocomplete

@@ -13,6 +13,7 @@ import {
 import { BulkExpenseRow } from "./bulkAddTypes";
 import { ToshlCategory, ToshlExpense, ToshlTag } from "../../hooks/useAccounts";
 import { convertToUSD } from "./currencyUtils";
+import { formatNumber } from "../../formatNumber";
 
 interface DuplicateDetailsModalProps {
   open: boolean;
@@ -43,10 +44,10 @@ export function DuplicateDetailsModal({
   const formatAmount = (amount: number, currencyCode: string) => {
     const abs = Math.abs(amount);
     if (!ratesToUSD || currencyCode.toUpperCase() === "USD") {
-      return abs.toFixed(2);
+      return formatNumber(abs, 2);
     }
     const usd = convertToUSD(amount, currencyCode, ratesToUSD);
-    return usd === null ? abs.toFixed(2) : `${abs.toFixed(2)} (≈ ${usd.toFixed(2)} USD)`;
+    return usd === null ? formatNumber(abs, 2) : `${formatNumber(abs, 2)} (≈ ${formatNumber(usd, 2)} USD)`;
   };
 
   return (

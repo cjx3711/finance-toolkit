@@ -22,6 +22,7 @@ import { decimalsFor, fromMinorNumber } from "../../currencyMinor";
 import { useUserAccounts } from "../../hooks/useAccounts";
 import { SsDuplicateDetailsModal } from "./SsDuplicateDetailsModal";
 import { ExchangeRatesModal } from "../bulkAdd/ExchangeRatesModal";
+import { formatNumber } from "../../formatNumber";
 
 interface StepSsDuplicateCheckProps {
   rows: SsBulkExpenseRow[];
@@ -233,7 +234,7 @@ export function StepSsDuplicateCheck({
                   </TableCell>
                   <TableCell>{row.description}</TableCell>
                   <TableCell align="right">
-                    {row.amount.toFixed(2)} {row.currency}
+                    {formatNumber(row.amount, 2)} {row.currency}
                   </TableCell>
                   <TableCell>{row.categoryDisplay || "—"}</TableCell>
                   <TableCell>{row.friendDisplay || "—"}</TableCell>
@@ -247,11 +248,11 @@ export function StepSsDuplicateCheck({
                           size="small"
                           color="warning"
                           onClick={() => setDetailsRow(row)}
-                          aria-label={`${matches.length} possible duplicate(s)`}>
+                          aria-label={`${formatNumber(matches.length)} possible duplicate(s)`}>
                           <WarningAmberIcon />
                         </IconButton>
                         <Typography variant="caption" color="text.secondary">
-                          {matches.length} possible
+                          {formatNumber(matches.length)} possible
                         </Typography>
                       </Stack>
                     ) : (

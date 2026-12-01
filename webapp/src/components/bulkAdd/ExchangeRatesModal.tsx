@@ -13,6 +13,7 @@ import {
   TableRow,
   Typography,
 } from "@mui/material";
+import { formatNumber } from "../../formatNumber";
 
 interface ExchangeRatesModalProps {
   open: boolean;
@@ -69,7 +70,7 @@ export function ExchangeRatesModal({
                     <TableRow key={curr}>
                       <TableCell>{curr}</TableCell>
                       <TableCell align="right">
-                        1 {curr} = {rate.toPrecision(6)} USD
+                        1 {curr} = {formatNumber(rate.toPrecision(6))} USD
                       </TableCell>
                     </TableRow>
                   ))}

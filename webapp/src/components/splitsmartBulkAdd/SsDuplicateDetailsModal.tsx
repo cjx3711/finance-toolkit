@@ -11,8 +11,9 @@ import {
   Typography,
 } from "@mui/material";
 import { SplitSmartExpense, SsBulkExpenseRow } from "./splitsmartBulkAddTypes";
-import { decimalsFor, fromMinor } from "../../currencyMinor";
+import { decimalsFor, formatMinorAmount } from "../../currencyMinor";
 import { useUserAccounts } from "../../hooks/useAccounts";
+import { formatNumber } from "../../formatNumber";
 
 interface SsDuplicateDetailsModalProps {
   open: boolean;
@@ -50,7 +51,7 @@ export function SsDuplicateDetailsModal({
               <TableRow>
                 <TableCell>{row.date}</TableCell>
                 <TableCell>{row.description}</TableCell>
-                <TableCell align="right">{row.amount.toFixed(2)}</TableCell>
+                <TableCell align="right">{formatNumber(row.amount, 2)}</TableCell>
                 <TableCell>{row.currency}</TableCell>
                 <TableCell>{row.categoryDisplay || "—"}</TableCell>
               </TableRow>
@@ -75,7 +76,7 @@ export function SsDuplicateDetailsModal({
                   <TableCell>{exp.date.slice(0, 10)}</TableCell>
                   <TableCell>{exp.description}</TableCell>
                   <TableCell align="right">
-                    {fromMinor(
+                    {formatMinorAmount(
                       exp.cost_minor,
                       decimalsFor(exp.currency_code, currencyDecimals)
                     )}

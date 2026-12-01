@@ -11,6 +11,7 @@ import {
 } from "@mui/material";
 import { useState, useEffect } from "react";
 import { convertToUSD, fetchRatesToUSD } from "./currencyUtils";
+import { formatNumber } from "../../formatNumber";
 
 const COMMON_CURRENCIES = [
   "USD",
@@ -145,7 +146,7 @@ export function EditAmountModal({
           )}
           {!loadingRate && usdAmount !== null && (
             <Typography variant="body2" color="text.secondary">
-              ≈ {usdAmount.toFixed(2)} USD
+              ≈ {formatNumber(usdAmount, 2)} USD
             </Typography>
           )}
         </Stack>

@@ -1,6 +1,7 @@
 import { toMinor } from "../../currencyMinor";
 export type { SplitSmartExpense } from "../../splitsmartApi";
 import type { SplitSmartExpense } from "../../splitsmartApi";
+import { formatNumber } from "../../formatNumber";
 
 // --- Types ---
 
@@ -272,7 +273,7 @@ export function parseCsvToSsRows(
 
     if (cols.length < 4) {
       errors.push(
-        `Line ${lineNum}: expected at least 4 columns, got ${cols.length}`
+        `Line ${formatNumber(lineNum)}: expected at least 4 columns, got ${formatNumber(cols.length)}`
       );
       continue;
     }
@@ -284,7 +285,7 @@ export function parseCsvToSsRows(
 
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
       errors.push(
-        `Line ${lineNum}: invalid date "${date}" (expected YYYY-MM-DD)`
+        `Line ${formatNumber(lineNum)}: invalid date "${date}" (expected YYYY-MM-DD)`
       );
       continue;
     }
@@ -292,7 +293,7 @@ export function parseCsvToSsRows(
     const amount = parseFloat(amountStr);
     if (isNaN(amount) || amount <= 0) {
       errors.push(
-        `Line ${lineNum}: invalid amount "${amountStr}" (expected positive number)`
+        `Line ${formatNumber(lineNum)}: invalid amount "${amountStr}" (expected positive number)`
       );
       continue;
     }

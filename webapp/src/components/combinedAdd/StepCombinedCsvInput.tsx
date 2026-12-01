@@ -14,6 +14,7 @@ import { ToshlCategory, ToshlTag } from "../../hooks/useAccounts";
 import { SsCategory } from "../splitsmartBulkAdd/splitsmartBulkAddTypes";
 import { CombinedRow, parseCsvToCombinedRows } from "./combinedAddTypes";
 import type { CombinedAddAction } from "./combinedAddReducer";
+import { formatNumber } from "../../formatNumber";
 
 interface StepCombinedCsvInputProps {
   existingRowCount: number;
@@ -102,7 +103,7 @@ export function StepCombinedCsvInput({
       <Box>
         {existingRowCount > 0 && (
           <Button onClick={() => dispatch({ type: "SET_STEP", step: 1 })}>
-            Return to draft ({existingRowCount} rows)
+            Return to draft ({formatNumber(existingRowCount)} rows)
           </Button>
         )}
         <Button variant="contained" onClick={handleParse}>
@@ -117,8 +118,8 @@ export function StepCombinedCsvInput({
       >
         <DialogTitle>Import into your draft</DialogTitle>
         <DialogContent>
-          This draft has {existingRowCount} rows. Add the{" "}
-          {pendingRows?.length ?? 0} imported rows, replace the draft, or keep
+          This draft has {formatNumber(existingRowCount)} rows. Add the{" "}
+          {formatNumber(pendingRows?.length ?? 0)} imported rows, replace the draft, or keep
           them in a separate draft. Replacing keeps the previous draft as a
           backup.
         </DialogContent>

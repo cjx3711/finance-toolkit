@@ -11,6 +11,7 @@ import {
   SplitSmartExpense,
   SsCategory,
 } from "../splitsmartBulkAdd/splitsmartBulkAddTypes";
+import { formatNumber } from "../../formatNumber";
 
 // --- Types ---
 
@@ -265,7 +266,7 @@ export function parseCsvToCombinedRows(
 
     if (cols.length < requiredHeaders.length || cols.length > header.length) {
       errors.push(
-        `Line ${lineNum}: expected at least ${requiredHeaders.length} columns, got ${cols.length}`,
+        `Line ${formatNumber(lineNum)}: expected at least ${formatNumber(requiredHeaders.length)} columns, got ${formatNumber(cols.length)}`,
       );
       continue;
     }
@@ -282,7 +283,7 @@ export function parseCsvToCombinedRows(
 
     if (!isValidCombinedDate(date)) {
       errors.push(
-        `Line ${lineNum}: invalid date "${date}" (expected YYYY-MM-DD)`,
+        `Line ${formatNumber(lineNum)}: invalid date "${date}" (expected YYYY-MM-DD)`,
       );
       continue;
     }
@@ -290,7 +291,7 @@ export function parseCsvToCombinedRows(
     const amount = Number(amountStr);
     if (!Number.isFinite(amount) || amount <= 0) {
       errors.push(
-        `Line ${lineNum}: invalid amount "${amountStr}" (expected positive number)`,
+        `Line ${formatNumber(lineNum)}: invalid amount "${amountStr}" (expected positive number)`,
       );
       continue;
     }
@@ -329,7 +330,7 @@ export function parseCsvToCombinedRows(
     const original = originals.get(id);
     if (id && (!original || seenIds.has(id))) {
       errors.push(
-        `Line ${lineNum}: unknown or repeated row_id. Keep existing IDs or leave blank for new rows.`,
+        `Line ${formatNumber(lineNum)}: unknown or repeated row_id. Keep existing IDs or leave blank for new rows.`,
       );
       continue;
     }

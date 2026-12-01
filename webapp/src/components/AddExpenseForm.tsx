@@ -14,6 +14,7 @@ import CloseIcon from "@mui/icons-material/Close";
 import HelpOutlineIcon from "@mui/icons-material/HelpOutline";
 import { useUserAccounts } from "../hooks/useAccounts";
 import { Expense } from "./ExpenseListItem";
+import { formatNumber } from "../formatNumber";
 
 const modalStyle = {
   position: "absolute",
@@ -206,10 +207,10 @@ export function AddExpenseForm({
             alignItems: "flex-end",
           }}>
           <Typography variant="body1" color="" align="right">
-            Total: {expense.total_amount} {expense.currency}
+            Total: {formatNumber(expense.total_amount)} {expense.currency}
           </Typography>
           <Typography variant="body1" color={expense.share_amount === 0 ? "error" : "primary"} align="right">
-            My Share: {expense.share_amount} {expense.currency}
+            My Share: {formatNumber(expense.share_amount)} {expense.currency}
           </Typography>
         </Box>
       </Box>

@@ -1,13 +1,36 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { transform } from "esbuild";
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
 
-const source = await readFile(new URL("../src/components/bulkAdd/currencyUtils.ts", import.meta.url), "utf8");
-const { code } = await transform(source, { loader: "ts", format: "esm" });
-const { fetchRatesToUSD, formatTotalUSD, amountsMatch } = await import(
-  "data:text/javascript;base64," + Buffer.from(code).toString("base64")
+const { outputFiles: [bundle] } = await build({
+  stdin: {
+    contents: `
+      export * from './src/components/bulkAdd/currencyUtils';
+      export * from './src/currencyMinor';
+      export * from './src/formatNumber';
+    `,
+    resolveDir: fileURLToPath(new URL("../", import.meta.url)),
+  },
+  bundle: true,
+  format: "esm",
+  write: false,
+});
+const { fetchRatesToUSD, formatTotalUSD, amountsMatch, formatNumber, formatAmount, formatMinorAmount, fromMinorNumber } = await import(
+  "data:text/javascript;base64," + Buffer.from(bundle.contents).toString("base64")
 );
+
+test("display numbers group four or more integer digits and retain precision", () => {
+  assert.equal(formatNumber(999), "999");
+  assert.equal(formatNumber(1000), "1,000");
+  assert.equal(formatNumber(13_921_513), "13,921,513");
+  assert.equal(formatNumber(2077.05, 2), "2,077.05");
+  assert.equal(formatNumber("-1234.050"), "-1,234.050");
+  assert.equal(formatNumber(0.123456), "0.123456");
+  assert.equal(formatAmount(81_366, "JPY", new Map([["JPY", 0]])), "81,366");
+  assert.equal(formatMinorAmount(-1_234_005, 3), "-1,234.005");
+  assert.equal(fromMinorNumber(-1_234_005, 3), -1234.005);
+});
 
 test("mixed-currency review converts VND and never totals an unpriced currency", async (t) => {
   const totals = new Map([["SGD", 2000.00], ["JPY", 80000], ["USD", 500.00], ["MYR", 640.00], ["VND", 14000000]]);
@@ -27,7 +50,9 @@ test("mixed-currency review converts VND and never totals an unpriced currency",
   const complete = await fetchRatesToUSD(currencies);
   assert.equal(fetch.mock.callCount(), 2);
   const expected = 2000.00 / 1.29 + 80000 / 159 + 500.00 + 640.00 / 4.1 + 14000000 / 25840;
-  assert.equal(formatTotalUSD(totals, complete), "$" + expected.toFixed(2));
+  assert.equal(formatTotalUSD(totals, complete), new Intl.NumberFormat("en-US", {
+    style: "currency", currency: "USD",
+  }).format(expected));
 });
 
 test("provider errors leave absent rates retryable", async (t) => {

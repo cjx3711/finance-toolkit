@@ -1,5 +1,6 @@
 import type { BulkExpenseRow } from "./bulkAddTypes";
 import type { ToshlExpense } from "../../hooks/useAccounts";
+import { formatNumber } from "../../formatNumber";
 
 const ratesCache = new Map<string, number>([["USD", 1]]);
 
@@ -45,7 +46,7 @@ export function formatTotalUSD(totals: Map<string, number>, rates: Map<string, n
     if (converted === null) missing.push(code);
     else total += converted;
   }
-  return missing.length ? `Unavailable (missing rate for ${missing.join(", ")})` : `$${total.toFixed(2)}`;
+  return missing.length ? `Unavailable (missing rate for ${missing.join(", ")})` : `$${formatNumber(total, 2)}`;
 }
 
 export function amountsMatch(

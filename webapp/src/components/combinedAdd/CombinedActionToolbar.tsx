@@ -19,6 +19,7 @@ import {
 } from "../splitsmartBulkAdd/splitsmartBulkAddTypes";
 import type { CombinedAddAction } from "./combinedAddReducer";
 import { CombinedRow, combinedRowsToCsv } from "./combinedAddTypes";
+import { formatNumber } from "../../formatNumber";
 
 interface CombinedActionToolbarProps {
   canUndo: boolean;
@@ -125,7 +126,7 @@ export function CombinedActionToolbar({
     <Paper elevation={2} sx={{ p: 2 }}>
       <Stack spacing={2}>
         <Typography variant="body2" sx={{ fontWeight: "bold" }}>
-          {selectedCount} selected
+          {formatNumber(selectedCount)} selected
         </Typography>
 
         <Stack
@@ -176,7 +177,7 @@ export function CombinedActionToolbar({
               })
             }
           >
-            Select only matches ({matchingIds.length})
+            Select only matches ({formatNumber(matchingIds.length)})
           </Button>
           <Button
             disabled={!matchingIds.length}

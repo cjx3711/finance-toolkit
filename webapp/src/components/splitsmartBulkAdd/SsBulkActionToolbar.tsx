@@ -11,6 +11,7 @@ import { useMemo } from "react";
 import { friendName, SplitSmartFriend } from "../../splitsmartApi";
 import { SsBulkAddAction } from "../../SplitSmartBulkAdd";
 import { SsCategory, SplitType, SsBulkExpenseRow } from "./splitsmartBulkAddTypes";
+import { formatNumber } from "../../formatNumber";
 
 interface SsBulkActionToolbarProps {
   selectedCount: number;
@@ -75,7 +76,7 @@ export function SsBulkActionToolbar({
       <Typography
         variant="body2"
         sx={{ fontWeight: "bold", whiteSpace: "nowrap" }}>
-        {selectedCount} selected
+        {formatNumber(selectedCount)} selected
       </Typography>
 
       <Autocomplete

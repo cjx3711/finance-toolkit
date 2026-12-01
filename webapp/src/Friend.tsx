@@ -21,8 +21,9 @@ import { AddExpenseForm } from "./components/AddExpenseForm";
 import { Expense, ExpenseListItem } from "./components/ExpenseListItem";
 import { friendName, SplitSmartFriend } from "./splitsmartApi";
 import { SplitSmartExpense } from "./components/splitsmartBulkAdd/splitsmartBulkAddTypes";
-import { decimalsFor, fromMinor, fromMinorNumber } from "./currencyMinor";
+import { decimalsFor, formatMinorAmount, fromMinorNumber } from "./currencyMinor";
 import { format, subDays } from "date-fns";
+import { formatNumber } from "./formatNumber";
 
 // --- State & Reducer ---
 
@@ -424,7 +425,7 @@ export function Friend() {
                 {friend.balances
                   .map(
                     (balance) =>
-                      `${fromMinor(
+                      `${formatMinorAmount(
                         balance.amountMinor,
                         decimalsFor(balance.currencyCode, currencyDecimals)
                       )} ${balance.currencyCode}`
@@ -441,7 +442,7 @@ export function Friend() {
               sx={{ color: toshlCheckStatus === "complete" ? "success.main" : "text.secondary" }}>
               {toshlCheckStatus === "checking"
                 ? `Checking Toshl: ${toshlCheckRange.from} – ${toshlCheckRange.to}...`
-                : `Toshl check complete: ${toshlCheckRange.from} – ${toshlCheckRange.to} (${existingEntriesOnToshl.length} entries found)`}
+                : `Toshl check complete: ${toshlCheckRange.from} – ${toshlCheckRange.to} (${formatNumber(existingEntriesOnToshl.length)} entries found)`}
             </Typography>
           )}
           <Stack
@@ -451,7 +452,7 @@ export function Friend() {
               my: 2,
             }}>
             <Typography variant="h6" component="h2" gutterBottom>
-              Page: {page + 1}
+              Page: {formatNumber(page + 1)}
             </Typography>
 
             <FormControlLabel

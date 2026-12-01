@@ -20,6 +20,7 @@ import PlaylistAddIcon from "@mui/icons-material/PlaylistAdd";
 import GroupAddIcon from "@mui/icons-material/GroupAdd";
 import SyncAltIcon from "@mui/icons-material/SyncAlt";
 import { AccountState, useUserAccounts } from "./hooks/useAccounts";
+import { formatNumber } from "./formatNumber";
 
 function Home() {
   const navigate = useNavigate();
@@ -242,10 +243,10 @@ function Home() {
               <strong>Toshl:</strong> {userAccounts.toshl.email}
             </Typography>
             <Typography variant="body2">
-              <strong>Total Categories:</strong> {totalCategories}
+              <strong>Total Categories:</strong> {formatNumber(totalCategories)}
             </Typography>
             <Typography variant="body2">
-              <strong>Total Tags:</strong> {totalTags}
+              <strong>Total Tags:</strong> {formatNumber(totalTags)}
             </Typography>
             {selectedTag && (
               <Typography variant="body2">

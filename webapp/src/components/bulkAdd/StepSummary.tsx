@@ -17,6 +17,7 @@ import { useCallback, useMemo, useState } from "react";
 import { BulkAddAction } from "../../BulkAdd";
 import { BulkExpenseRow } from "./bulkAddTypes";
 import { useUserAccounts } from "../../hooks/useAccounts";
+import { formatNumber } from "../../formatNumber";
 
 function rowsToCsv(rows: BulkExpenseRow[]): string {
   const header = "date,description,amount,currency,category,tags";
@@ -162,7 +163,7 @@ export function StepSummary({
   return (
     <Stack spacing={2}>
       <Typography variant="body1">
-        {rowsToSubmit.length} expense(s) ready to add.
+        {formatNumber(rowsToSubmit.length)} expense(s) ready to add.
       </Typography>
 
       {summaryByCurrency.size > 0 && (
@@ -173,7 +174,7 @@ export function StepSummary({
           <Stack direction="row" spacing={2} flexWrap="wrap">
             {Array.from(summaryByCurrency.entries()).map(([curr, amt]) => (
               <Typography key={curr} variant="body2">
-                {curr}: {amt.toFixed(2)}
+                {curr}: {formatNumber(amt, 2)}
               </Typography>
             ))}
           </Stack>
@@ -188,7 +189,7 @@ export function StepSummary({
           <Stack direction="row" spacing={2} flexWrap="wrap">
             {Array.from(categoryBreakdown.entries()).map(([cat, count]) => (
               <Typography key={cat} variant="body2">
-                {cat}: {count}
+                {cat}: {formatNumber(count)}
               </Typography>
             ))}
           </Stack>
@@ -212,7 +213,7 @@ export function StepSummary({
               <TableRow key={row._id}>
                 <TableCell>{row.date}</TableCell>
                 <TableCell>{row.description}</TableCell>
-                <TableCell align="right">{row.amount.toFixed(2)}</TableCell>
+                <TableCell align="right">{formatNumber(row.amount, 2)}</TableCell>
                 <TableCell>{row.currency}</TableCell>
                 <TableCell>{row.categoryDisplay}</TableCell>
                 <TableCell>
@@ -233,7 +234,7 @@ export function StepSummary({
       {submitting && (
         <Box>
           <Typography variant="body2" gutterBottom>
-            {progress.current} of {progress.total} added
+            {formatNumber(progress.current)} of {formatNumber(progress.total)} added
           </Typography>
           <LinearProgress variant="determinate" value={progressPercent} />
         </Box>
@@ -243,14 +244,14 @@ export function StepSummary({
         <Alert
           severity={submitResult.failed > 0 ? "warning" : "success"}
         >
-          {submitResult.success} added successfully
-          {submitResult.failed > 0 && `, ${submitResult.failed} failed`}
+          {formatNumber(submitResult.success)} added successfully
+          {submitResult.failed > 0 && `, ${formatNumber(submitResult.failed)} failed`}
         </Alert>
       )}
 
       {submitResult && unprocessedRows.length > 0 && (
         <Alert severity="info">
-          {unprocessedRows.length} expense(s) were not processed (unselected or
+          {formatNumber(unprocessedRows.length)} expense(s) were not processed (unselected or
           failed duplicate check).
         </Alert>
       )}
@@ -303,7 +304,7 @@ export function StepSummary({
             </Button>
             {unprocessedRows.length > 0 && (
               <Button variant="outlined" onClick={handleDownloadUnprocessed}>
-                Download unprocessed CSV ({unprocessedRows.length})
+                Download unprocessed CSV ({formatNumber(unprocessedRows.length)})
               </Button>
             )}
           </>

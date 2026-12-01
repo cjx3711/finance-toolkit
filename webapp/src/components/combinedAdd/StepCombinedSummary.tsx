@@ -23,10 +23,11 @@ import {
 import { useUserAccounts } from "../../hooks/useAccounts";
 import {
   decimalsFor,
-  fromMinor,
+  formatMinorAmount,
   fromMinorNumber,
   formatAmount,
 } from "../../currencyMinor";
+import { formatNumber } from "../../formatNumber";
 
 function rowsToCsv(rows: CombinedRow[]): string {
   const header = "date,description,amount,currency,category,tags,ss_category";
@@ -301,14 +302,14 @@ export function StepCombinedSummary({
     <Stack spacing={2}>
       {interrupted && (
         <Alert severity="warning">
-          This submission was interrupted. Saved progress: {progress.current} of{" "}
-          {progress.total} rows processed. Some requests may have succeeded
+          This submission was interrupted. Saved progress: {formatNumber(progress.current)} of{" "}
+          {formatNumber(progress.total)} rows processed. Some requests may have succeeded
           before the page closed. Check Toshl and SplitSmart before creating a
           new draft for any remaining expenses; this draft will not resend them.
         </Alert>
       )}
       <Typography variant="body1">
-        {rowsToSubmit.length} expense(s) ready — {splitsmartCount} also to
+        {formatNumber(rowsToSubmit.length)} expense(s) ready — {formatNumber(splitsmartCount)} also to
         SplitSmart.
       </Typography>
 
@@ -348,7 +349,7 @@ export function StepCombinedSummary({
                   <TableCell>{row.date}</TableCell>
                   <TableCell>{row.description}</TableCell>
                   <TableCell align="right">
-                    {fromMinor(shares.costMinor, decimals)} {row.currency}
+                    {formatMinorAmount(shares.costMinor, decimals)} {row.currency}
                   </TableCell>
                   <TableCell>{row.toshlCategoryDisplay}</TableCell>
                   <TableCell>
@@ -364,8 +365,8 @@ export function StepCombinedSummary({
                   </TableCell>
                   <TableCell align="right">
                     {row.splitsmartEnabled
-                      ? `${fromMinor(shares.meOwedMinor, decimals)} ${row.currency}`
-                      : `${fromMinor(shares.costMinor, decimals)} ${row.currency}`}
+                      ? `${formatMinorAmount(shares.meOwedMinor, decimals)} ${row.currency}`
+                      : `${formatMinorAmount(shares.costMinor, decimals)} ${row.currency}`}
                   </TableCell>
                 </TableRow>
               );
@@ -377,7 +378,7 @@ export function StepCombinedSummary({
       {submitting && (
         <Box>
           <Typography variant="body2" gutterBottom>
-            {progress.current} of {progress.total} processed
+            {formatNumber(progress.current)} of {formatNumber(progress.total)} processed
           </Typography>
           <LinearProgress variant="determinate" value={progressPercent} />
         </Box>
@@ -385,15 +386,15 @@ export function StepCombinedSummary({
 
       {submitResult && !submitting && (
         <Alert severity={submitResult.failed > 0 ? "warning" : "success"}>
-          {submitResult.ssCreated} SplitSmart expense(s) and{" "}
-          {submitResult.toshlCreated} Toshl entry(ies) created
-          {submitResult.failed > 0 && `, ${submitResult.failed} failed`}.
+          {formatNumber(submitResult.ssCreated)} SplitSmart expense(s) and{" "}
+          {formatNumber(submitResult.toshlCreated)} Toshl entry(ies) created
+          {submitResult.failed > 0 && `, ${formatNumber(submitResult.failed)} failed`}.
         </Alert>
       )}
 
       {submitResult && unprocessedRows.length > 0 && (
         <Alert severity="info">
-          {unprocessedRows.length} expense(s) were not processed (unselected,
+          {formatNumber(unprocessedRows.length)} expense(s) were not processed (unselected,
           incomplete, or failed the duplicate check).
         </Alert>
       )}
@@ -449,7 +450,7 @@ export function StepCombinedSummary({
             </Button>
             {unprocessedRows.length > 0 && (
               <Button variant="outlined" onClick={handleDownloadUnprocessed}>
-                Download unprocessed CSV ({unprocessedRows.length})
+                Download unprocessed CSV ({formatNumber(unprocessedRows.length)})
               </Button>
             )}
           </>

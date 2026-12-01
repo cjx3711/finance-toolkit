@@ -1,4 +1,5 @@
 import { Box, Typography, Chip, Button } from "@mui/material";
+import { formatNumber } from "../formatNumber";
 
 export type Expense = {
   /** A SplitSmart ULID. */
@@ -65,11 +66,11 @@ export const ExpenseListItem = ({
           alignItems: "flex-end",
         }}>
         <Typography variant="body1" color="" align="right">
-          Total: {expense.total_amount} {expense.currency}
+          Total: {formatNumber(expense.total_amount)} {expense.currency}
         </Typography>
         {expense.involved ? (
           <Typography variant="body1" color="primary" align="right">
-            My Share: {expense.share_amount} {expense.currency}
+            My Share: {formatNumber(expense.share_amount)} {expense.currency}
           </Typography>
         ) : (
           <Chip label="No share" size="small" color="error" />

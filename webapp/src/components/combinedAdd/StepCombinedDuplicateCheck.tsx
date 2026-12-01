@@ -35,6 +35,7 @@ import { decimalsFor, fromMinorNumber,
 import { DuplicateDetailsModal } from "../bulkAdd/DuplicateDetailsModal";
 import { SsDuplicateDetailsModal } from "../splitsmartBulkAdd/SsDuplicateDetailsModal";
 import { ExchangeRatesModal } from "../bulkAdd/ExchangeRatesModal";
+import { formatNumber } from "../../formatNumber";
 
 interface StepCombinedDuplicateCheckProps {
   rows: CombinedRow[];
@@ -318,11 +319,11 @@ export function StepCombinedDuplicateCheck({
                           size="small"
                           color="warning"
                           onClick={() => setToshlModalRow(row)}
-                          aria-label={`${toshlMatches.length} possible Toshl duplicate(s)`}>
+                          aria-label={`${formatNumber(toshlMatches.length)} possible Toshl duplicate(s)`}>
                           <WarningAmberIcon />
                         </IconButton>
                         <Typography variant="caption" color="text.secondary">
-                          {toshlMatches.length}
+                          {formatNumber(toshlMatches.length)}
                         </Typography>
                       </Stack>
                     ) : (
@@ -342,11 +343,11 @@ export function StepCombinedDuplicateCheck({
                           size="small"
                           color="warning"
                           onClick={() => setSsModalRow(row)}
-                          aria-label={`${ssMatches.length} possible SplitSmart duplicate(s)`}>
+                          aria-label={`${formatNumber(ssMatches.length)} possible SplitSmart duplicate(s)`}>
                           <WarningAmberIcon />
                         </IconButton>
                         <Typography variant="caption" color="text.secondary">
-                          {ssMatches.length}
+                          {formatNumber(ssMatches.length)}
                         </Typography>
                       </Stack>
                     ) : (
