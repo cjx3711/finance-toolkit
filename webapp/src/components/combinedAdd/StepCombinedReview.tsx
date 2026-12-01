@@ -13,7 +13,7 @@ import {
   Typography,
 } from "@mui/material";
 import EditIcon from "@mui/icons-material/Edit";
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import {
   ToshlCategory,
   ToshlTag,
@@ -33,7 +33,8 @@ import { CombinedRow } from "./combinedAddTypes";
 import { EditDescriptionModal } from "../bulkAdd/EditDescriptionModal";
 import { EditAmountModal } from "../bulkAdd/EditAmountModal";
 import { CombinedActionToolbar } from "./CombinedActionToolbar";
-import { fetchRatesToUSD, convertToUSD } from "../bulkAdd/currencyUtils";
+import { formatTotalUSD } from "../bulkAdd/currencyUtils";
+import { useReviewRates } from "../bulkAdd/useReviewRates";
 
 interface StepCombinedReviewProps {
   rows: CombinedRow[];
@@ -496,21 +497,7 @@ export function StepCombinedReview({
     return selMap;
   }, [selectedRows]);
 
-  const [ratesToUSD, setRatesToUSD] = useState<Map<string, number>>(new Map());
-  useEffect(() => {
-    const currencies = [...new Set(rows.map((r) => r.currency))];
-    if (currencies.length > 0) {
-      fetchRatesToUSD(currencies).then(setRatesToUSD);
-    }
-  }, [rows]);
-
-  const totalUSD = useMemo(() => {
-    let total = 0;
-    for (const [curr, amt] of totalsByCurrency) {
-      total += convertToUSD(amt, curr, ratesToUSD.get(curr.toUpperCase()) ?? 1);
-    }
-    return total;
-  }, [totalsByCurrency, ratesToUSD]);
+  const ratesToUSD = useReviewRates(rows);
 
   // A selected row is incomplete if it has no Toshl category, or it is marked
   // for SplitSmart but is missing a friend or SplitSmart category.
@@ -562,9 +549,9 @@ export function StepCombinedReview({
             </Typography>
           ))}
         </Stack>
-        {ratesToUSD.size > 0 && (
+        {ratesToUSD && (
           <Typography variant="body2" sx={{ mt: 0.5, fontWeight: 500 }}>
-            Total (USD): ${totalUSD.toFixed(2)}
+            Estimated total (USD): {formatTotalUSD(totalsByCurrency, ratesToUSD)}
           </Typography>
         )}
       </Box>

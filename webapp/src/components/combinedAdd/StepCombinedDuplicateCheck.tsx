@@ -28,7 +28,7 @@ import {
   SsBulkExpenseRow,
 } from "../splitsmartBulkAdd/splitsmartBulkAddTypes";
 import { BulkExpenseRow } from "../bulkAdd/bulkAddTypes";
-import { fetchRatesToUSD, findDuplicates } from "../bulkAdd/currencyUtils";
+import { amountsMatch, fetchRatesToUSD, findDuplicates } from "../bulkAdd/currencyUtils";
 import { decimalsFor, fromMinorNumber,
   formatAmount,
 } from "../../currencyMinor";
@@ -173,15 +173,9 @@ export function StepCombinedDuplicateCheck({
         ]),
       ];
       setRatesStatus("loading");
-      let ratesToUSD: Map<string, number>;
-      try {
-        ratesToUSD = await fetchRatesToUSD(currencies);
-        setRatesLoaded(ratesToUSD);
-        setRatesStatus("loaded");
-      } catch {
-        setRatesStatus("error");
-        ratesToUSD = new Map(currencies.map((c) => [c.toUpperCase(), 1]));
-      }
+      const ratesToUSD = await fetchRatesToUSD(currencies);
+      setRatesLoaded(ratesToUSD);
+      setRatesStatus(currencies.every((code) => ratesToUSD.has(code.toUpperCase())) ? "loaded" : "error");
 
       const toshlMatches = new Map<string, ToshlExpense[]>();
       for (const row of rows) {
@@ -192,8 +186,6 @@ export function StepCombinedDuplicateCheck({
       const ssMatches = new Map<string, SplitSmartExpense[]>();
       for (const row of ssRows) {
         const rowDate = new Date(row.date).getTime();
-        const rowRate = ratesToUSD.get(row.currency.toUpperCase()) ?? 1;
-        const rowAmountUSD = row.amount * rowRate;
         const dups = existingSs.filter((exp) => {
           const expDate = new Date(exp.date).getTime();
           const daysDiff = Math.abs(rowDate - expDate) / DAY_MS;
@@ -202,10 +194,7 @@ export function StepCombinedDuplicateCheck({
             exp.cost_minor,
             decimalsFor(exp.currency_code, currencyDecimals)
           );
-          const expRate = ratesToUSD.get(exp.currency_code.toUpperCase()) ?? 1;
-          const expAmountUSD = expCost * expRate;
-          const maxAmt = Math.max(rowAmountUSD, expAmountUSD, 0.01);
-          return Math.abs(rowAmountUSD - expAmountUSD) / maxAmt <= 0.1;
+          return amountsMatch(row.amount, row.currency, expCost, exp.currency_code, ratesToUSD);
         });
         if (dups.length > 0) ssMatches.set(row._id, dups);
       }

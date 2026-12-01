@@ -1,58 +1,67 @@
-import { BulkExpenseRow } from "./bulkAddTypes";
-import { ToshlExpense } from "../../hooks/useAccounts";
+import type { BulkExpenseRow } from "./bulkAddTypes";
+import type { ToshlExpense } from "../../hooks/useAccounts";
 
-export function convertToUSD(
-  amount: number,
-  currencyCode: string,
-  rateToUSD: number
-): number {
-  if (currencyCode.toUpperCase() === "USD") return Math.abs(amount);
-  return Math.abs(amount) * rateToUSD;
-}
+const ratesCache = new Map<string, number>([["USD", 1]]);
 
-const RATES_CACHE: Map<string, number> = new Map();
-
-/**
- * Fetches exchange rates to USD from Frankfurter (https://api.frankfurter.dev),
- * a free API that does not require an API key.
- */
 export async function fetchRatesToUSD(
-  currencies: string[]
+  currencies: string[],
 ): Promise<Map<string, number>> {
-  const unique = [...new Set(currencies.map((c) => c.toUpperCase()))].filter(
-    (c) => c !== "USD"
-  );
-  if (unique.length === 0) {
-    const result = new Map<string, number>();
-    result.set("USD", 1);
-    return result;
-  }
-
-  const toFetch = unique.filter((c) => !RATES_CACHE.has(c));
-  if (toFetch.length > 0) {
+  const requested = new Set(currencies.map((code) => code.toUpperCase()));
+  if ([...requested].some((code) => !ratesCache.has(code))) {
     try {
-      const res = await fetch(
-        `https://api.frankfurter.dev/v1/latest?from=USD&to=${toFetch.join(",")}`
-      );
-      const data = await res.json();
-      if (data.rates) {
-        for (const [curr, rate] of Object.entries(data.rates)) {
-          RATES_CACHE.set(curr, 1 / (rate as number));
+      // Fetch the USD table so an unsupported currency cannot invalidate the others.
+      const response = await fetch("https://api.frankfurter.dev/v2/rates?base=USD");
+      if (response.ok) {
+        const rows: unknown = await response.json();
+        if (Array.isArray(rows)) {
+          for (const row of rows) {
+            if (row?.base !== "USD" || typeof row.quote !== "string" ||
+                row.quote === "USD" || typeof row.rate !== "number" ||
+                !Number.isFinite(row.rate) || row.rate <= 0) continue;
+            const usdPerUnit = 1 / row.rate;
+            if (Number.isFinite(usdPerUnit)) ratesCache.set(row.quote, usdPerUnit);
+          }
         }
       }
     } catch {
-      for (const c of toFetch) {
-        RATES_CACHE.set(c, 1);
-      }
+      // Keep successful quotes. A later lookup can retry missing currencies.
     }
   }
+  return new Map([...ratesCache].filter(([code]) => requested.has(code)));
+}
 
-  RATES_CACHE.set("USD", 1);
-  const result = new Map<string, number>();
-  for (const c of currencies.map((x) => x.toUpperCase())) {
-    result.set(c, RATES_CACHE.get(c) ?? 1);
+export function convertToUSD(amount: number, currency: string, rates: Map<string, number>) {
+  const code = currency.toUpperCase();
+  if (code === "USD") return Math.abs(amount);
+  const rate = rates.get(code);
+  return rate === undefined ? null : Math.abs(amount) * rate;
+}
+
+export function formatTotalUSD(totals: Map<string, number>, rates: Map<string, number>) {
+  let total = 0;
+  const missing: string[] = [];
+  for (const [code, amount] of totals) {
+    const converted = convertToUSD(amount, code, rates);
+    if (converted === null) missing.push(code);
+    else total += converted;
   }
-  return result;
+  return missing.length ? `Unavailable (missing rate for ${missing.join(", ")})` : `$${total.toFixed(2)}`;
+}
+
+export function amountsMatch(
+  amount: number, currency: string, otherAmount: number, otherCurrency: string,
+  rates: Map<string, number>,
+) {
+  let left = Math.abs(amount);
+  let right = Math.abs(otherAmount);
+  if (currency.toUpperCase() !== otherCurrency.toUpperCase()) {
+    const a = convertToUSD(left, currency, rates);
+    const b = convertToUSD(right, otherCurrency, rates);
+    if (a === null || b === null) return false;
+    left = a;
+    right = b;
+  }
+  return Math.abs(left - right) / Math.max(left, right, 0.01) <= 0.1;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -60,32 +69,11 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export function findDuplicates(
   row: BulkExpenseRow,
   existingExpenses: ToshlExpense[],
-  ratesToUSD: Map<string, number>
+  ratesToUSD: Map<string, number>,
 ): ToshlExpense[] {
   const rowDate = new Date(row.date).getTime();
-  const rowAmountUSD = convertToUSD(
-    row.amount,
-    row.currency,
-    ratesToUSD.get(row.currency.toUpperCase()) ?? 1
+  return existingExpenses.filter((exp) =>
+    Math.abs(rowDate - new Date(exp.date).getTime()) <= 2 * DAY_MS &&
+    amountsMatch(row.amount, row.currency, exp.amount, exp.currency.code, ratesToUSD)
   );
-
-  return existingExpenses.filter((exp) => {
-    const expDate = new Date(exp.date).getTime();
-    const daysDiff = Math.abs(rowDate - expDate) / DAY_MS;
-    if (daysDiff > 2) return false;
-
-    const expRate =
-      ratesToUSD.get(exp.currency.code.toUpperCase()) ??
-      exp.currency.rate ??
-      exp.currency.main_rate ??
-      1;
-    const expAmountUSD = convertToUSD(
-      Math.abs(exp.amount),
-      exp.currency.code,
-      expRate
-    );
-    const maxAmount = Math.max(rowAmountUSD, expAmountUSD, 0.01);
-    const amountDiff = Math.abs(rowAmountUSD - expAmountUSD) / maxAmount;
-    return amountDiff <= 0.1;
-  });
 }

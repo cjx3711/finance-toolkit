@@ -17,7 +17,7 @@ import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import { useCallback, useEffect, useState } from "react";
 import { SsBulkAddAction } from "../../SplitSmartBulkAdd";
 import { SplitSmartExpense, SsBulkExpenseRow } from "./splitsmartBulkAddTypes";
-import { fetchRatesToUSD } from "../bulkAdd/currencyUtils";
+import { amountsMatch, fetchRatesToUSD } from "../bulkAdd/currencyUtils";
 import { decimalsFor, fromMinorNumber } from "../../currencyMinor";
 import { useUserAccounts } from "../../hooks/useAccounts";
 import { SsDuplicateDetailsModal } from "./SsDuplicateDetailsModal";
@@ -102,21 +102,13 @@ export function StepSsDuplicateCheck({
       ];
 
       setRatesStatus("loading");
-      let ratesToUSD: Map<string, number>;
-      try {
-        ratesToUSD = await fetchRatesToUSD(currencies);
-        setRatesLoaded(ratesToUSD);
-        setRatesStatus("loaded");
-      } catch {
-        setRatesStatus("error");
-        ratesToUSD = new Map(currencies.map((c) => [c.toUpperCase(), 1]));
-      }
+      const ratesToUSD = await fetchRatesToUSD(currencies);
+      setRatesLoaded(ratesToUSD);
+      setRatesStatus(currencies.every((code) => ratesToUSD.has(code.toUpperCase())) ? "loaded" : "error");
 
       const matches = new Map<string, SplitSmartExpense[]>();
       for (const row of rows) {
         const rowDate = new Date(row.date).getTime();
-        const rowRate = ratesToUSD.get(row.currency.toUpperCase()) ?? 1;
-        const rowAmountUSD = row.amount * rowRate;
 
         const dups = existingExpenses.filter((exp) => {
           const expDate = new Date(exp.date).getTime();
@@ -127,12 +119,7 @@ export function StepSsDuplicateCheck({
             exp.cost_minor,
             decimalsFor(exp.currency_code, currencyDecimals)
           );
-          const expRate =
-            ratesToUSD.get(exp.currency_code.toUpperCase()) ?? 1;
-          const expAmountUSD = expCost * expRate;
-
-          const maxAmt = Math.max(rowAmountUSD, expAmountUSD, 0.01);
-          return Math.abs(rowAmountUSD - expAmountUSD) / maxAmt <= 0.1;
+          return amountsMatch(row.amount, row.currency, expCost, exp.currency_code, ratesToUSD);
         });
 
         if (dups.length > 0) {

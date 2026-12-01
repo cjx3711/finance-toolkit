@@ -45,23 +45,8 @@ export function DuplicateDetailsModal({
     if (!ratesToUSD || currencyCode.toUpperCase() === "USD") {
       return abs.toFixed(2);
     }
-    const rate = ratesToUSD.get(currencyCode.toUpperCase()) ?? 1;
-    const usd = convertToUSD(amount, currencyCode, rate);
-    return `${abs.toFixed(2)} (≈ ${usd.toFixed(2)} USD)`;
-  };
-
-  const formatExpAmount = (exp: ToshlExpense) => {
-    const abs = Math.abs(exp.amount);
-    if (!ratesToUSD || exp.currency.code.toUpperCase() === "USD") {
-      return abs.toFixed(2);
-    }
-    const rate =
-      ratesToUSD.get(exp.currency.code.toUpperCase()) ??
-      exp.currency.rate ??
-      exp.currency.main_rate ??
-      1;
-    const usd = convertToUSD(exp.amount, exp.currency.code, rate);
-    return `${abs.toFixed(2)} (≈ ${usd.toFixed(2)} USD)`;
+    const usd = convertToUSD(amount, currencyCode, ratesToUSD);
+    return usd === null ? abs.toFixed(2) : `${abs.toFixed(2)} (≈ ${usd.toFixed(2)} USD)`;
   };
 
   return (
@@ -109,7 +94,7 @@ export function DuplicateDetailsModal({
                   <TableCell>{exp.date}</TableCell>
                   <TableCell>{exp.desc}</TableCell>
                   <TableCell align="right">
-                    {formatExpAmount(exp)}
+                    {formatAmount(exp.amount, exp.currency.code)}
                   </TableCell>
                   <TableCell>{exp.currency.code}</TableCell>
                   <TableCell>{categoryName(exp.category)}</TableCell>

@@ -10,7 +10,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useState, useEffect } from "react";
-import { fetchRatesToUSD } from "./currencyUtils";
+import { convertToUSD, fetchRatesToUSD } from "./currencyUtils";
 
 const COMMON_CURRENCIES = [
   "USD",
@@ -63,6 +63,7 @@ export function EditAmountModal({
 
   useEffect(() => {
     if (!open) return;
+    setLoadingRate(false);
     const numAmount = parseFloat(amount);
     if (isNaN(numAmount) || numAmount <= 0) {
       setUsdAmount(null);
@@ -74,18 +75,15 @@ export function EditAmountModal({
       return;
     }
 
+    let active = true;
     setLoadingRate(true);
-    fetchRatesToUSD([currency])
-      .then((rates) => {
-        const rate = rates.get(currency.toUpperCase()) ?? 1;
-        setUsdAmount(numAmount * rate);
-      })
-      .catch(() => {
-        setUsdAmount(null);
-      })
-      .finally(() => {
+    fetchRatesToUSD([currency]).then((rates) => {
+      if (active) {
+        setUsdAmount(convertToUSD(numAmount, currency, rates));
         setLoadingRate(false);
-      });
+      }
+    });
+    return () => { active = false; };
   }, [open, amount, currency]);
 
   const handleSave = () => {

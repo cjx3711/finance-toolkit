@@ -16,14 +16,15 @@ import {
   Typography,
 } from "@mui/material";
 import EditIcon from "@mui/icons-material/Edit";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { ToshlCategory, ToshlTag } from "../../hooks/useAccounts";
 import { BulkExpenseRow } from "./bulkAddTypes";
 import { BulkActionToolbar } from "./BulkActionToolbar";
 import { BulkAddAction } from "../../BulkAdd";
 import { EditDescriptionModal } from "./EditDescriptionModal";
 import { EditAmountModal } from "./EditAmountModal";
-import { fetchRatesToUSD, convertToUSD } from "./currencyUtils";
+import { formatTotalUSD, convertToUSD } from "./currencyUtils";
+import { useReviewRates } from "./useReviewRates";
 
 interface StepReviewTableProps {
   rows: BulkExpenseRow[];
@@ -78,26 +79,7 @@ export function StepReviewTable({
     return { all: allMap, selected: selMap };
   }, [rows, selectedRows]);
 
-  const [ratesToUSD, setRatesToUSD] = useState<Map<string, number>>(new Map());
-
-  useEffect(() => {
-    const currencies = [...new Set(rows.map((r) => r.currency))];
-    if (currencies.length > 0) {
-      fetchRatesToUSD(currencies).then(setRatesToUSD);
-    }
-  }, [rows]);
-
-  const totalUSD = useMemo(() => {
-    let allTotal = 0;
-    let selTotal = 0;
-    for (const [curr, amt] of totalsByCurrency.all) {
-      allTotal += convertToUSD(amt, curr, ratesToUSD.get(curr.toUpperCase()) ?? 1);
-    }
-    for (const [curr, amt] of totalsByCurrency.selected) {
-      selTotal += convertToUSD(amt, curr, ratesToUSD.get(curr.toUpperCase()) ?? 1);
-    }
-    return { all: allTotal, selected: selTotal };
-  }, [totalsByCurrency, ratesToUSD]);
+  const ratesToUSD = useReviewRates(rows);
 
   const statusColor = (s: BulkExpenseRow["matchStatus"]) => {
     if (s === "full") return "success";
@@ -130,19 +112,19 @@ export function StepReviewTable({
           {Array.from(totalsByCurrency.selected.entries()).map(([curr, amt]) => (
             <Typography key={curr} variant="body2">
               {curr}: {amt.toFixed(2)}
-              {curr !== "USD" && ratesToUSD.has(curr.toUpperCase()) && (
+              {curr !== "USD" && ratesToUSD?.has(curr.toUpperCase()) && (
                 <Typography component="span" variant="body2" color="text.secondary">
-                  {" "}(~${convertToUSD(amt, curr, ratesToUSD.get(curr.toUpperCase()) ?? 1).toFixed(2)} USD)
+                  {" "}(~${convertToUSD(amt, curr, ratesToUSD)?.toFixed(2)} USD)
                 </Typography>
               )}
             </Typography>
           ))}
         </Stack>
-        {ratesToUSD.size > 0 && (
+        {ratesToUSD && (
           <Typography variant="body2" sx={{ mt: 0.5, fontWeight: 500 }}>
-            Total (USD): ${totalUSD.selected.toFixed(2)}
+            Estimated total (USD): {formatTotalUSD(totalsByCurrency.selected, ratesToUSD)}
             <Typography component="span" variant="body2" color="text.secondary">
-              {" "}/ ${totalUSD.all.toFixed(2)} total
+              {" "}/ {formatTotalUSD(totalsByCurrency.all, ratesToUSD)} total
             </Typography>
           </Typography>
         )}

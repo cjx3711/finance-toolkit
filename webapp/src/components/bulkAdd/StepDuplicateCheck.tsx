@@ -98,15 +98,9 @@ export function StepDuplicateCheck({
         ]),
       ];
       setRatesStatus("loading");
-      let ratesToUSD: Map<string, number>;
-      try {
-        ratesToUSD = await fetchRatesToUSD(currencies);
-        setRatesLoaded(ratesToUSD);
-        setRatesStatus("loaded");
-      } catch {
-        setRatesStatus("error");
-        ratesToUSD = new Map(currencies.map((c) => [c.toUpperCase(), 1]));
-      }
+      const ratesToUSD = await fetchRatesToUSD(currencies);
+      setRatesLoaded(ratesToUSD);
+      setRatesStatus(currencies.every((code) => ratesToUSD.has(code.toUpperCase())) ? "loaded" : "error");
 
       const matches = new Map<string, ToshlExpense[]>();
       for (const row of rowsToCheck) {

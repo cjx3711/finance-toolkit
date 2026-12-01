@@ -35,7 +35,7 @@ export function ExchangeRatesModal({
           <Typography variant="body2" color="text.secondary">
             Exchange rates are fetched from{" "}
             <Link
-              href="https://api.frankfurter.app"
+              href="https://frankfurter.dev"
               target="_blank"
               rel="noopener noreferrer"
             >
@@ -50,11 +50,11 @@ export function ExchangeRatesModal({
 
           {ratesStatus === "error" && (
             <Typography variant="body2" color="error">
-              Failed to load exchange rates. Duplicate check used fallback rates.
+              Some rates are unavailable. Cross-currency comparisons require both rates.
             </Typography>
           )}
 
-          {ratesStatus === "loaded" && rates && rates.size > 0 && (
+          {rates && rates.size > 0 && (
             <Table size="small">
               <TableHead>
                 <TableRow>
@@ -69,7 +69,7 @@ export function ExchangeRatesModal({
                     <TableRow key={curr}>
                       <TableCell>{curr}</TableCell>
                       <TableCell align="right">
-                        1 {curr} = {rate.toFixed(4)} USD
+                        1 {curr} = {rate.toPrecision(6)} USD
                       </TableCell>
                     </TableRow>
                   ))}
