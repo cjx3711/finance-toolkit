@@ -5,6 +5,7 @@ import {
   CombinedRow,
   CombinedReviewSnapshot,
   computeMatchStatusFor,
+  isValidCombinedDate,
   sortCombinedRows,
 } from "./combinedAddTypes";
 import type {
@@ -34,6 +35,7 @@ export type CombinedAddAction =
   // Row edits
   | { type: "APPLY_CSV_EDIT"; rows: CombinedRow[] }
   | { type: "REMOVE_ROW"; id: string }
+  | { type: "UPDATE_DATE"; id: string; date: string }
   | { type: "UPDATE_DESCRIPTION"; id: string; description: string }
   | { type: "UPDATE_AMOUNT"; id: string; amount: number; currency: string }
   // Toshl per-row
@@ -281,6 +283,26 @@ function reduceCombinedAddState(
         ),
         editorBuffer: null,
         parseErrors: [],
+        duplicateCheckedIds: new Set(),
+        toshlDuplicateMatches: new Map(),
+        ssDuplicateMatches: new Map(),
+        duplicateCheckComplete: false,
+        isLoadingDuplicates: false,
+      };
+    }
+
+    case "UPDATE_DATE": {
+      if (!isValidCombinedDate(action.date)) return state;
+      const row = state.rows.find((r) => r._id === action.id);
+      if (!row) return state;
+      if (row.date === action.date) return { ...state, editorBuffer: null };
+
+      return {
+        ...state,
+        rows: sortCombinedRows(
+          updateRow(state.rows, action.id, (r) => ({ ...r, date: action.date })),
+        ),
+        editorBuffer: null,
         duplicateCheckedIds: new Set(),
         toshlDuplicateMatches: new Map(),
         ssDuplicateMatches: new Map(),

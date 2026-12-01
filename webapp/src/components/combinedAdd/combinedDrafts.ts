@@ -160,7 +160,8 @@ export function deserializeDrafts(raw: string): DraftCollection {
             typeof editorBuffer.value === "string") ||
           (typeof editorBuffer.id === "string" &&
             state.rows.some((row) => row._id === editorBuffer.id) &&
-            ((editorBuffer.kind === "description" &&
+            (((editorBuffer.kind === "date" ||
+              editorBuffer.kind === "description") &&
               typeof editorBuffer.value === "string") ||
               (editorBuffer.kind === "amount" &&
                 typeof editorBuffer.amount === "string" &&

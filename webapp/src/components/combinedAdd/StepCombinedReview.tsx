@@ -2,6 +2,7 @@ import {
   Autocomplete,
   Box,
   Button,
+  ButtonBase,
   Checkbox,
   Chip,
   Dialog,
@@ -34,7 +35,11 @@ import {
   computeSplitShares,
 } from "../splitsmartBulkAdd/splitsmartBulkAddTypes";
 import type { CombinedAddAction } from "./combinedAddReducer";
-import { CombinedEditorBuffer, CombinedRow } from "./combinedAddTypes";
+import {
+  CombinedEditorBuffer,
+  CombinedRow,
+  isValidCombinedDate,
+} from "./combinedAddTypes";
 import { EditDescriptionModal } from "../bulkAdd/EditDescriptionModal";
 import { EditAmountModal } from "../bulkAdd/EditAmountModal";
 import { CombinedActionToolbar } from "./CombinedActionToolbar";
@@ -64,6 +69,17 @@ const SPLIT_OPTIONS: { value: SplitType; label: string }[] = [
   { value: "custom", label: "Custom" },
 ];
 
+const editableTextSx = {
+  display: "block",
+  typography: "body2",
+  textAlign: "left",
+  whiteSpace: "nowrap",
+  textDecoration: "underline dotted",
+  textUnderlineOffset: "3px",
+  "&:hover, &.Mui-focusVisible": { color: "primary.main" },
+  "&.Mui-focusVisible": { outline: "2px solid" },
+} as const;
+
 // --- Memoized row ---------------------------------------------------------
 // Each row is memoized so a dispatch that only changes one row (or the
 // selection of one row) re-renders just that row, not the whole list. The
@@ -79,6 +95,7 @@ interface CombinedReviewRowProps {
   friendOptions: Option<string>[];
   dispatch: React.Dispatch<CombinedAddAction>;
   onRemove: (row: CombinedRow) => void;
+  onEditDate: (row: CombinedRow) => void;
   onEditDescription: (row: CombinedRow) => void;
   onEditAmount: (row: CombinedRow) => void;
 }
@@ -92,6 +109,7 @@ const CombinedReviewRow = memo(function CombinedReviewRow({
   friendOptions,
   dispatch,
   onRemove,
+  onEditDate,
   onEditDescription,
   onEditAmount,
 }: CombinedReviewRowProps) {
@@ -123,34 +141,29 @@ const CombinedReviewRow = memo(function CombinedReviewRow({
             onChange={() => dispatch({ type: "TOGGLE_SELECT", id: row._id })}
             sx={{ p: 0.5 }}
           />
-          <Typography variant="body2" sx={{ whiteSpace: "nowrap", width: 84 }}>
-            {row.date}
-          </Typography>
-          <Stack
-            direction="row"
-            alignItems="center"
-            spacing={0.5}
-            sx={{ flexGrow: 1, minWidth: 0 }}
+          <ButtonBase
+            onClick={() => onEditDate(row)}
+            aria-label={`Edit date: ${row.date}`}
+            sx={{ ...editableTextSx, width: 84, flexShrink: 0 }}
           >
-            <Typography
-              variant="body2"
-              sx={{
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                whiteSpace: "nowrap",
-              }}
-              title={row.description}
-            >
-              {row.description}
-            </Typography>
-            <IconButton
-              size="small"
-              onClick={() => onEditDescription(row)}
-              aria-label="Edit description"
-            >
-              <EditIcon fontSize="small" />
-            </IconButton>
-          </Stack>
+            {row.date}
+          </ButtonBase>
+          <ButtonBase
+            onClick={() => onEditDescription(row)}
+            aria-label={
+              row.description ? `Edit description: ${row.description}` : "Add description"
+            }
+            title={row.description}
+            sx={{
+              ...editableTextSx,
+              flexGrow: 1,
+              minWidth: 0,
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+            }}
+          >
+            {row.description || "Add description"}
+          </ButtonBase>
           <Stack direction="row" alignItems="center" spacing={0.5}>
             <Typography variant="body2" sx={{ whiteSpace: "nowrap" }}>
               {formatAmount(row.amount, row.currency, currencyDecimals)}{" "}
@@ -495,6 +508,8 @@ export function StepCombinedReview({
 }: StepCombinedReviewProps) {
   const { currencyDecimals } = useUserAccounts();
   const [removeRow, setRemoveRow] = useState<CombinedRow | null>(null);
+  const dateEditor = editorBuffer?.kind === "date" ? editorBuffer : null;
+  const isDateValid = dateEditor !== null && isValidCombinedDate(dateEditor.value);
   const editDescriptionRow =
     editorBuffer?.kind === "description"
       ? rows.find((row) => row._id === editorBuffer.id)
@@ -557,6 +572,14 @@ export function StepCombinedReview({
 
   // Stable callbacks so the memoized rows don't re-render when sibling state
   // (e.g. the edit modals) changes.
+  const handleEditDate = useCallback(
+    (row: CombinedRow) =>
+      dispatch({
+        type: "SET_EDITOR_BUFFER",
+        buffer: { kind: "date", id: row._id, value: row.date },
+      }),
+    [dispatch],
+  );
   const handleEditDescription = useCallback(
     (row: CombinedRow) =>
       dispatch({
@@ -582,6 +605,7 @@ export function StepCombinedReview({
   const splitsmartSelectedCount = selectedRows.filter(
     (r) => r.splitsmartEnabled,
   ).length;
+  const closeEditor = () => dispatch({ type: "SET_EDITOR_BUFFER", buffer: null });
 
   return (
     <Stack spacing={2}>
@@ -629,6 +653,7 @@ export function StepCombinedReview({
             friendOptions={friendOptions}
             dispatch={dispatch}
             onRemove={setRemoveRow}
+            onEditDate={handleEditDate}
             onEditDescription={handleEditDescription}
             onEditAmount={handleEditAmount}
           />
@@ -713,6 +738,57 @@ export function StepCombinedReview({
           dispatch={dispatch}
         />
       )}
+      {dateEditor && (
+        <Dialog
+          open
+          onClose={closeEditor}
+          maxWidth="xs"
+          fullWidth
+          aria-labelledby="edit-date-title"
+        >
+          <Box
+            component="form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (isDateValid) {
+                dispatch({
+                  type: "UPDATE_DATE",
+                  id: dateEditor.id,
+                  date: dateEditor.value,
+                });
+              }
+            }}
+          >
+            <DialogTitle id="edit-date-title">Edit date</DialogTitle>
+            <DialogContent>
+              <TextField
+                autoFocus
+                fullWidth
+                label="Date"
+                placeholder="yyyy-mm-dd"
+                helperText={
+                  isDateValid ? "yyyy-mm-dd" : "Enter a valid date in yyyy-mm-dd format."
+                }
+                error={!isDateValid && dateEditor.value.length >= 10}
+                value={dateEditor.value}
+                onChange={(event) =>
+                  dispatch({
+                    type: "SET_EDITOR_BUFFER",
+                    buffer: { ...dateEditor, value: event.target.value },
+                  })
+                }
+                margin="dense"
+              />
+            </DialogContent>
+            <DialogActions>
+              <Button onClick={closeEditor}>Cancel</Button>
+              <Button variant="contained" type="submit" disabled={!isDateValid}>
+                Save
+              </Button>
+            </DialogActions>
+          </Box>
+        </Dialog>
+      )}
       <EditDescriptionModal
         open={!!editDescriptionRow}
         draftValue={
@@ -725,7 +801,7 @@ export function StepCombinedReview({
               buffer: { ...editorBuffer, value },
             });
         }}
-        onClose={() => dispatch({ type: "SET_EDITOR_BUFFER", buffer: null })}
+        onClose={closeEditor}
         currentValue={editDescriptionRow?.description ?? ""}
         onSave={(value) => {
           if (editDescriptionRow) {
@@ -752,7 +828,7 @@ export function StepCombinedReview({
               buffer: { ...editorBuffer, amount, currency },
             });
         }}
-        onClose={() => dispatch({ type: "SET_EDITOR_BUFFER", buffer: null })}
+        onClose={closeEditor}
         currentAmount={editAmountRow?.amount ?? 0}
         currentCurrency={editAmountRow?.currency ?? "USD"}
         onSave={(amount, currency) => {

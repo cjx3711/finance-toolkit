@@ -43,7 +43,7 @@ export type CombinedAddStep = 0 | 1 | 2 | 3;
 
 export type CombinedEditorBuffer =
   | { kind: "csv"; value: string }
-  | { kind: "description"; id: string; value: string }
+  | { kind: "date" | "description"; id: string; value: string }
   | { kind: "amount"; id: string; amount: string; currency: string };
 
 export type CombinedReviewSnapshot = {
@@ -104,6 +104,14 @@ function matchSsCategory(
 
 export function sortCombinedRows(rows: CombinedRow[]): CombinedRow[] {
   return [...rows].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+export function isValidCombinedDate(date: string): boolean {
+  return (
+    /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+    Number.isFinite(Date.parse(date)) &&
+    new Date(date).toISOString().slice(0, 10) === date
+  );
 }
 
 export function combinedRowsToCsv(
@@ -272,11 +280,7 @@ export function parseCsvToCombinedRows(
       ? (cols[colIndex["ss_category"]] ?? "")
       : "";
 
-    if (
-      !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
-      !Number.isFinite(Date.parse(date)) ||
-      new Date(date).toISOString().slice(0, 10) !== date
-    ) {
+    if (!isValidCombinedDate(date)) {
       errors.push(
         `Line ${lineNum}: invalid date "${date}" (expected YYYY-MM-DD)`,
       );
