@@ -122,9 +122,12 @@ const CombinedReviewRow = memo(function CombinedReviewRow({
           direction="row"
           alignItems="center"
           spacing={1}
-          sx={{ flex: "1 1 280px", minWidth: 240 }}
+          useFlexGap
+          flexWrap="wrap"
+          sx={{ flex: "1 1 320px", minWidth: 0 }}
         >
           <Checkbox
+            inputProps={{ "aria-label": `Include ${row.description}` }}
             checked={isSelected}
             onChange={() => dispatch({ type: "TOGGLE_SELECT", id: row._id })}
             sx={{ p: 0.5 }}
@@ -144,10 +147,10 @@ const CombinedReviewRow = memo(function CombinedReviewRow({
             title={row.description}
             sx={{
               ...editableTextSx,
-              flexGrow: 1,
+              flex: "1 1 125px",
               minWidth: 0,
-              overflow: "hidden",
-              textOverflow: "ellipsis",
+              whiteSpace: "normal",
+              overflowWrap: "anywhere",
             }}
           >
             {row.description || "Add description"}
@@ -309,7 +312,7 @@ const CombinedReviewRow = memo(function CombinedReviewRow({
         <Box
           sx={{
             mt: 1.5,
-            ml: "32px",
+            ml: { xs: 0, sm: "32px" },
             pl: 1.5,
             borderLeft: 3,
             borderColor: "primary.light",
@@ -490,7 +493,7 @@ export function StepCombinedReview({
           {formatNumber(selectedIds.size)} of {formatNumber(rows.length)} selected ·{" "}
           {formatNumber(splitsmartSelectedCount)} also to SplitSmart
         </Typography>
-        <Stack direction="row" spacing={3} flexWrap="wrap">
+        <Stack direction="row" gap={3} flexWrap="wrap">
           {Array.from(totalsByCurrency.entries()).map(([curr, amt]) => (
             <Typography key={curr} variant="body2">
               {curr}: {formatAmount(amt, curr, currencyDecimals)}

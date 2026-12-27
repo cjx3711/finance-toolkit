@@ -1,5 +1,7 @@
 import {
+  Button,
   Dialog,
+  DialogActions,
   DialogContent,
   DialogTitle,
   Stack,
@@ -10,6 +12,7 @@ import {
   TableRow,
   Typography,
 } from "@mui/material";
+import { expenseTableSx } from "../expenseTable";
 import { BulkExpenseRow } from "./bulkAddTypes";
 import { ToshlCategory, ToshlExpense, ToshlTag } from "../../hooks/useAccounts";
 import { convertToUSD } from "./currencyUtils";
@@ -56,7 +59,7 @@ export function DuplicateDetailsModal({
       <DialogContent>
         <Stack spacing={2}>
           <Typography variant="subtitle2">New expense (from CSV)</Typography>
-          <Table size="small">
+          <Table size="small" sx={expenseTableSx}>
             <TableHead>
               <TableRow>
                 <TableCell>Date</TableCell>
@@ -70,15 +73,15 @@ export function DuplicateDetailsModal({
               <TableRow>
                 <TableCell>{row.date}</TableCell>
                 <TableCell>{row.description}</TableCell>
-                <TableCell align="right">{formatAmount(row.amount, row.currency)}</TableCell>
-                <TableCell>{row.currency}</TableCell>
-                <TableCell>{row.categoryDisplay}</TableCell>
+                <TableCell data-label="Amount" align="right">{formatAmount(row.amount, row.currency)}</TableCell>
+                <TableCell data-label="Currency">{row.currency}</TableCell>
+                <TableCell data-label="Category">{row.categoryDisplay}</TableCell>
               </TableRow>
             </TableBody>
           </Table>
 
           <Typography variant="subtitle2">Existing expenses in Toshl</Typography>
-          <Table size="small">
+          <Table size="small" sx={expenseTableSx}>
             <TableHead>
               <TableRow>
                 <TableCell>Date</TableCell>
@@ -94,18 +97,21 @@ export function DuplicateDetailsModal({
                 <TableRow key={exp.id}>
                   <TableCell>{exp.date}</TableCell>
                   <TableCell>{exp.desc}</TableCell>
-                  <TableCell align="right">
+                  <TableCell data-label="Amount" align="right">
                     {formatAmount(exp.amount, exp.currency.code)}
                   </TableCell>
-                  <TableCell>{exp.currency.code}</TableCell>
-                  <TableCell>{categoryName(exp.category)}</TableCell>
-                  <TableCell>{exp.tags?.length ? tagNames(exp.tags) : "—"}</TableCell>
+                  <TableCell data-label="Currency">{exp.currency.code}</TableCell>
+                  <TableCell data-label="Category">{categoryName(exp.category)}</TableCell>
+                  <TableCell data-label="Tags">{exp.tags?.length ? tagNames(exp.tags) : "—"}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         </Stack>
       </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Close</Button>
+      </DialogActions>
     </Dialog>
   );
 }

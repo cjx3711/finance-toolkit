@@ -13,6 +13,7 @@ import {
   TableRow,
   Typography,
 } from "@mui/material";
+import { expenseTableSx } from "../expenseTable";
 import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import { useCallback, useEffect, useState } from "react";
 import { splitFriends } from "./split";
@@ -173,7 +174,7 @@ export function StepSsDuplicateCheck({
 
       {!isLoadingDuplicates && duplicateCheckComplete && (
         <Alert severity="info">
-          <Stack direction="row" alignItems="center" spacing={1} flexWrap="wrap">
+          <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
             <Typography variant="body2">
               Expenses within 10% amount and 2 days are flagged as potential
               duplicates. Review any warnings before continuing.
@@ -189,11 +190,12 @@ export function StepSsDuplicateCheck({
       )}
 
       <TableContainer>
-        <Table size="small" stickyHeader>
+        <Table sx={expenseTableSx} size="small" stickyHeader>
           <TableHead>
             <TableRow>
               <TableCell padding="checkbox">
                 <Checkbox
+                  inputProps={{ "aria-label": "Select all expenses" }}
                   checked={allChecked}
                   indeterminate={duplicateCheckedIds.size > 0 && !allChecked}
                   onChange={() =>
@@ -221,6 +223,7 @@ export function StepSsDuplicateCheck({
                 <TableRow key={row._id} hover>
                   <TableCell padding="checkbox">
                     <Checkbox
+                      inputProps={{ "aria-label": `Include ${row.description}` }}
                       checked={duplicateCheckedIds.has(row._id)}
                       onChange={() =>
                         dispatch({
@@ -234,12 +237,12 @@ export function StepSsDuplicateCheck({
                     {row.date}
                   </TableCell>
                   <TableCell>{row.description}</TableCell>
-                  <TableCell align="right">
+                  <TableCell data-label="Amount" align="right">
                     {formatAmount(row.amount, row.currency, currencyDecimals)} {row.currency}
                   </TableCell>
-                  <TableCell>{row.categoryDisplay || "—"}</TableCell>
-                  <TableCell>{splitFriends(row).map((f) => f.label).join(", ") || "—"}</TableCell>
-                  <TableCell>
+                  <TableCell data-label="Category">{row.categoryDisplay || "—"}</TableCell>
+                  <TableCell data-label="Friends">{splitFriends(row).map((f) => f.label).join(", ") || "—"}</TableCell>
+                  <TableCell data-label="Duplicates">
                     {hasDuplicates ? (
                       <Stack
                         direction="row"

@@ -12,6 +12,7 @@ import {
   TableRow,
   Typography,
 } from "@mui/material";
+import { expenseTableSx } from "../expenseTable";
 import { useCallback, useMemo, useState } from "react";
 import {
   computeSplitShares,
@@ -162,16 +163,25 @@ export function StepSsSummary({
 
   return (
     <Stack spacing={2}>
-      <Typography variant="body1">
-        {formatNumber(rowsToSubmit.length)} expense(s) ready to add to SplitSmart.
-      </Typography>
+      {!submitResult && !submitting && rowsToSubmit.length > 0 && (
+        <Typography variant="body1">
+          {formatNumber(rowsToSubmit.length)} {rowsToSubmit.length === 1 ? "expense" : "expenses"} ready for SplitSmart
+        </Typography>
+      )}
+
+      {submitResult && !submitting && (
+        <Alert severity={submitResult.failed > 0 ? "warning" : "success"}>
+          {formatNumber(submitResult.success)} added successfully
+          {submitResult.failed > 0 && `, ${formatNumber(submitResult.failed)} failed`}
+        </Alert>
+      )}
 
       {summaryByCurrency.size > 0 && (
         <Box>
           <Typography variant="subtitle2" gutterBottom>
             Total by currency
           </Typography>
-          <Stack direction="row" spacing={2} flexWrap="wrap">
+          <Stack direction="row" gap={2} flexWrap="wrap">
             {Array.from(summaryByCurrency.entries()).map(([curr, amt]) => (
               <Typography key={curr} variant="body2">
                 {curr}: {formatAmount(amt, curr, currencyDecimals)}
@@ -186,7 +196,7 @@ export function StepSsSummary({
           <Typography variant="subtitle2" gutterBottom>
             By category
           </Typography>
-          <Stack direction="row" spacing={2} flexWrap="wrap">
+          <Stack direction="row" gap={2} flexWrap="wrap">
             {Array.from(categoryBreakdown.entries()).map(([cat, count]) => (
               <Typography key={cat} variant="body2">
                 {cat}: {formatNumber(count)}
@@ -197,7 +207,7 @@ export function StepSsSummary({
       )}
 
       <TableContainer>
-        <Table size="small">
+        <Table sx={expenseTableSx} size="small">
           <TableHead>
             <TableRow>
               <TableCell>Date</TableCell>
@@ -217,15 +227,17 @@ export function StepSsSummary({
                 <TableRow key={row._id}>
                   <TableCell>{row.date}</TableCell>
                   <TableCell>{row.description}</TableCell>
-                  <TableCell align="right">{formatAmount(row.amount, row.currency, currencyDecimals)}</TableCell>
-                  <TableCell>{row.currency}</TableCell>
-                  <TableCell>{row.categoryDisplay}</TableCell>
-                  <TableCell>{shares.friends.find((f) => f.paidMinor)?.label ?? "You"}</TableCell>
-                  <TableCell>
-                    You · {formatMinorAmount(shares.meOwedMinor, decimals)}
-                    {shares.friends.map((f) => (
-                      <div key={f.id}>{f.label} · {formatMinorAmount(f.owedMinor, decimals)}</div>
-                    ))}
+                  <TableCell data-label="Amount" align="right">{formatAmount(row.amount, row.currency, currencyDecimals)}</TableCell>
+                  <TableCell data-label="Currency">{row.currency}</TableCell>
+                  <TableCell data-label="Category">{row.categoryDisplay}</TableCell>
+                  <TableCell data-label="Paid by">{shares.friends.find((f) => f.paidMinor)?.label ?? "You"}</TableCell>
+                  <TableCell data-label="Shares">
+                    <Stack spacing={0.5}>
+                      <span>You · {formatMinorAmount(shares.meOwedMinor, decimals)}</span>
+                      {shares.friends.map((f) => (
+                        <span key={f.id}>{f.label} · {formatMinorAmount(f.owedMinor, decimals)}</span>
+                      ))}
+                    </Stack>
                   </TableCell>
                 </TableRow>
               );
@@ -243,17 +255,10 @@ export function StepSsSummary({
         </Box>
       )}
 
-      {submitResult && !submitting && (
-        <Alert severity={submitResult.failed > 0 ? "warning" : "success"}>
-          {formatNumber(submitResult.success)} added successfully
-          {submitResult.failed > 0 && `, ${formatNumber(submitResult.failed)} failed`}
-        </Alert>
-      )}
-
       {submitResult && unprocessedRows.length > 0 && (
         <Alert severity="info">
-          {formatNumber(unprocessedRows.length)} expense(s) were not processed (unselected or
-          failed duplicate check).
+          {formatNumber(unprocessedRows.length)}{" "}
+          {unprocessedRows.length === 1 ? "expense was" : "expenses were"} excluded from submission.
         </Alert>
       )}
 
@@ -267,7 +272,7 @@ export function StepSsSummary({
         </Alert>
       )}
 
-      <Stack direction="row" spacing={2}>
+      <Stack direction="row" gap={1.5} flexWrap="wrap">
         {!submitResult && (
           <>
             <Button
@@ -292,7 +297,7 @@ export function StepSsSummary({
             </Button>
             {unprocessedRows.length > 0 && (
               <Button variant="outlined" onClick={handleDownloadUnprocessed}>
-                Download unprocessed CSV ({formatNumber(unprocessedRows.length)})
+                Download excluded CSV ({formatNumber(unprocessedRows.length)})
               </Button>
             )}
           </>

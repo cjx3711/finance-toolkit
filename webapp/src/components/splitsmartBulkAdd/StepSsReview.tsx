@@ -14,6 +14,7 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
+import { expenseTableSx } from "../expenseTable";
 import EditIcon from "@mui/icons-material/Edit";
 import { useMemo, useState } from "react";
 import { formatAmount } from "../../currencyMinor";
@@ -112,7 +113,7 @@ export function StepSsReview({
         <Typography variant="subtitle2" gutterBottom>
           {formatNumber(selectedIds.size)} of {formatNumber(rows.length)} selected
         </Typography>
-        <Stack direction="row" spacing={3} flexWrap="wrap">
+        <Stack direction="row" gap={3} flexWrap="wrap">
           {Array.from(totalsByCurrency.selected.entries()).map(([curr, amt]) => {
             const usd = curr !== "USD" && ratesToUSD ? convertToUSD(amt, curr, ratesToUSD) : null;
             return (
@@ -138,11 +139,12 @@ export function StepSsReview({
       </Box>
 
       <TableContainer>
-        <Table size="small" stickyHeader>
+        <Table sx={expenseTableSx} size="small" stickyHeader>
           <TableHead>
             <TableRow>
               <TableCell padding="checkbox">
                 <Checkbox
+                  inputProps={{ "aria-label": "Select all expenses" }}
                   checked={allSelected}
                   indeterminate={selectedIds.size > 0 && !allSelected}
                   onChange={() =>
@@ -164,6 +166,7 @@ export function StepSsReview({
               <TableRow key={row._id} hover>
                 <TableCell padding="checkbox">
                   <Checkbox
+                      inputProps={{ "aria-label": `Include ${row.description}` }}
                     checked={selectedIds.has(row._id)}
                     onChange={() =>
                       dispatch({ type: "SS_TOGGLE_SELECT", id: row._id })
@@ -190,7 +193,7 @@ export function StepSsReview({
                     direction="row"
                     alignItems="center"
                     spacing={0.5}
-                    justifyContent="flex-end">
+                    sx={{ justifyContent: "flex-end", "@media (max-width: 1023px)": { justifyContent: "flex-start" } }}>
                     <Typography variant="body2">
                       {formatAmount(row.amount, row.currency, currencyDecimals)} {row.currency}
                     </Typography>
@@ -227,7 +230,7 @@ export function StepSsReview({
                       <TextField
                         {...params}
                         variant="standard"
-                        placeholder="Category"
+                        label="Category"
                         error={
                           selectedIds.has(row._id) && row.categoryId === null
                         }

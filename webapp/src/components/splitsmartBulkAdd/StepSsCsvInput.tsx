@@ -53,11 +53,6 @@ export function StepSsCsvInput({
         Split equally or use Custom shares to adjust each person’s portion.
       </Alert>
 
-      <Alert severity="info">
-        Use an LLM to format your data into CSV. The prompt includes your
-        SplitSmart categories so the LLM can pre-fill them automatically.
-      </Alert>
-
       <Button
         variant="outlined"
         onClick={() => setPromptOpen(true)}

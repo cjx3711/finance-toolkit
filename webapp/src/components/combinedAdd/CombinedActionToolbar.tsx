@@ -7,6 +7,8 @@ import {
   Stack,
   TextField,
   Typography,
+  useMediaQuery,
+  useTheme,
 } from "@mui/material";
 import UndoIcon from "@mui/icons-material/Undo";
 import RedoIcon from "@mui/icons-material/Redo";
@@ -112,14 +114,36 @@ export function CombinedActionToolbar({
     )
     .map((row) => row._id);
   const noneSelected = selectedCount === 0;
+  const compact = useMediaQuery(useTheme().breakpoints.down("md"));
+  const [expanded, setExpanded] = useState(false);
 
   return (
     <Paper elevation={2} sx={{ p: 2 }}>
-      <Stack spacing={2}>
+      <Stack
+        direction="row"
+        alignItems="center"
+        justifyContent="space-between"
+        flexWrap="wrap"
+        gap={1}
+      >
         <Typography variant="body2" sx={{ fontWeight: "bold" }}>
           {formatNumber(selectedCount)} selected
         </Typography>
-
+        {compact && (
+          <Button
+            size="small"
+            variant="outlined"
+            aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}
+          >
+            {expanded ? "Hide bulk actions" : "Bulk actions"}
+          </Button>
+        )}
+      </Stack>
+      <Stack
+        spacing={2}
+        sx={{ mt: 2, display: compact && !expanded ? "none" : "flex" }}
+      >
         <Stack
           direction="row"
           spacing={2}
@@ -307,7 +331,7 @@ export function CombinedActionToolbar({
 
         <Divider />
 
-        <Stack direction="row" spacing={1}>
+        <Stack direction="row" gap={1} flexWrap="wrap">
           <Button
             startIcon={<UndoIcon />}
             disabled={!canUndo}
@@ -322,10 +346,11 @@ export function CombinedActionToolbar({
           >
             Redo
           </Button>
-        </Stack>
-
-        {/* Selection utilities */}
-        <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+          <Divider
+            orientation="vertical"
+            flexItem
+            sx={{ display: { xs: "none", md: "block" } }}
+          />
           <Button
             size="small"
             variant="outlined"

@@ -13,6 +13,7 @@ import {
   TableRow,
   Typography,
 } from "@mui/material";
+import { expenseTableSx } from "../expenseTable";
 import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -235,7 +236,7 @@ export function StepCombinedDuplicateCheck({
 
       {!isLoadingDuplicates && duplicateCheckComplete && (
         <Alert severity="info">
-          <Stack direction="row" alignItems="center" spacing={1} flexWrap="wrap">
+          <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
             <Typography variant="body2">
               Expenses within 10% amount and 2 days are flagged in Toshl (all
               rows) and SplitSmart (shared rows). Review any warnings before
@@ -252,11 +253,12 @@ export function StepCombinedDuplicateCheck({
       )}
 
       <TableContainer>
-        <Table size="small" stickyHeader>
+        <Table sx={expenseTableSx} size="small" stickyHeader>
           <TableHead>
             <TableRow>
               <TableCell padding="checkbox">
                 <Checkbox
+                  inputProps={{ "aria-label": "Select all expenses" }}
                   checked={allChecked}
                   indeterminate={duplicateCheckedIds.size > 0 && !allChecked}
                   onChange={() =>
@@ -284,6 +286,7 @@ export function StepCombinedDuplicateCheck({
                 <TableRow key={row._id} hover>
                   <TableCell padding="checkbox">
                     <Checkbox
+                      inputProps={{ "aria-label": `Include ${row.description}` }}
                       checked={duplicateCheckedIds.has(row._id)}
                       onChange={() =>
                         dispatch({
@@ -295,14 +298,14 @@ export function StepCombinedDuplicateCheck({
                   </TableCell>
                   <TableCell sx={{ whiteSpace: "nowrap" }}>{row.date}</TableCell>
                   <TableCell>{row.description}</TableCell>
-                  <TableCell align="right">
+                  <TableCell data-label="Amount" align="right">
                     {formatAmount(row.amount, row.currency, currencyDecimals)}{" "}
                     {row.currency}
                   </TableCell>
-                  <TableCell>
+                  <TableCell data-label="Destination">
                     {row.splitsmartEnabled ? "Toshl + SplitSmart" : "Toshl"}
                   </TableCell>
-                  <TableCell>
+                  <TableCell data-label="Toshl dup">
                     {toshlMatches.length > 0 ? (
                       <Stack direction="row" alignItems="center" spacing={0.5}>
                         <IconButton
@@ -322,7 +325,7 @@ export function StepCombinedDuplicateCheck({
                       </Typography>
                     )}
                   </TableCell>
-                  <TableCell>
+                  <TableCell data-label="SplitSmart dup">
                     {!row.splitsmartEnabled ? (
                       <Typography variant="body2" color="text.disabled">
                         n/a

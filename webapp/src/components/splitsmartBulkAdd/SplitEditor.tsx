@@ -56,7 +56,13 @@ function FriendPicker({
       getOptionKey={(o) => o.id}
       isOptionEqualToValue={(a, b) => a.id === b.id}
       onChange={(_, friends) => onChange(friends)}
-      sx={{ flex: "1 1 195px", minWidth: 180 }}
+      sx={{
+        flex: "1 1 195px",
+        minWidth: 0,
+        "& .MuiChip-root": { height: "auto", minHeight: 24 },
+        "& .MuiChip-label": { whiteSpace: "normal", overflowWrap: "anywhere" },
+        "& .MuiAutocomplete-inputRoot .MuiAutocomplete-input": { minWidth: 88 },
+      }}
       renderInput={(params) => (
         <TextField
           {...params}
@@ -88,7 +94,7 @@ export function BulkSplitControls({
         direction="row"
         alignItems="center"
         spacing={1}
-        sx={{ flex: "1 1 260px" }}
+        sx={{ flex: "1 1 260px", minWidth: 0, maxWidth: "100%" }}
       >
         <FriendPicker
           bulk
@@ -98,6 +104,8 @@ export function BulkSplitControls({
           disabled={disabled}
         />
         <Button
+          size="small"
+          variant="outlined"
           disabled={disabled || !friends.length}
           onClick={() => {
             dispatch({ type: "BULK_SET_FRIENDS", friends });
@@ -215,7 +223,15 @@ export function SplitEditor({
                 payerId: e.target.value === "me" ? null : e.target.value,
               })
             }
-            sx={{ flex: "0 1 120px", minWidth: 100 }}
+            sx={{
+              flex: "1 1 180px",
+              minWidth: 0,
+              "&& .MuiSelect-select": {
+                whiteSpace: "normal",
+                overflowWrap: "anywhere",
+                height: "auto",
+              },
+            }}
           >
             {custom && <MenuItem value="me">You</MenuItem>}
             {friends.map((f) => (
@@ -233,7 +249,7 @@ export function SplitEditor({
         )}
       </Stack>
       {friends.length > 0 && (custom || friends.length > 1) && (
-        <Stack direction="row" gap={1.5} flexWrap="wrap" alignItems="center">
+        <Stack direction="row" gap={1.5} flexWrap="wrap" alignItems="flex-end">
           {people.map((person) =>
             custom ? (
               <TextField
@@ -260,7 +276,21 @@ export function SplitEditor({
                 FormHelperTextProps={{
                   sx: { mx: 0, fontWeight: 500, color: "text.primary" },
                 }}
-                sx={{ width: 144 }}
+                sx={{
+                  width: { xs: "calc(50% - 6px)", sm: 150 },
+                  minWidth: 0,
+                  "& .MuiInputLabel-root": {
+                    position: "static",
+                    transform: "none",
+                    maxWidth: "100%",
+                    typography: "caption",
+                    whiteSpace: "normal",
+                    overflowWrap: "anywhere",
+                    mb: 0.5,
+                  },
+                  "& legend": { display: "none" },
+                  "& fieldset": { top: 0 },
+                }}
               />
             ) : (
               <Typography variant="body2" key={person.id ?? "me"}>

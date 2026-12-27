@@ -215,7 +215,7 @@ const stepLabels = ["Paste CSV", "Review & Edit", "Check Duplicates", "Submit"];
 
 export function SplitSmartBulkAdd() {
   const navigate = useNavigate();
-  const { accountState } = useUserAccounts();
+  const { accountState, loadUserAccounts } = useUserAccounts();
   const [state, dispatch] = useReducer(reducer, initialState);
   const [friends, setFriends] = useState<SplitSmartFriend[]>([]);
   const [categories, setCategories] = useState<SsCategory[]>([]);
@@ -234,13 +234,14 @@ export function SplitSmartBulkAdd() {
   } = state;
 
   useEffect(() => {
-    if (
-      accountState === AccountState.INVALID ||
-      accountState === AccountState.UNSET
-    ) {
+    if (accountState === AccountState.UNSET) {
+      void loadUserAccounts().then((ready) => {
+        if (!ready) navigate("/settings");
+      });
+    } else if (accountState === AccountState.INVALID) {
       navigate("/settings");
     }
-  }, [accountState, navigate]);
+  }, [accountState, loadUserAccounts, navigate]);
 
   useEffect(() => {
     if (accountState !== AccountState.SET) return;
@@ -282,7 +283,7 @@ export function SplitSmartBulkAdd() {
       .finally(() => setLoadingData(false));
   }, [accountState]);
 
-  if (loadingData && accountState === AccountState.SET) {
+  if (loadingData || accountState !== AccountState.SET) {
     return (
       <Container component="main" sx={{ mt: 4, mb: 4 }} maxWidth="lg">
         <Stack spacing={3} alignItems="center">

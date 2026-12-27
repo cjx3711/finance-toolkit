@@ -76,7 +76,7 @@ export function SsBulkActionToolbar({
         size="small"
         options={categoryOptions}
         getOptionLabel={(o) => o.label}
-        sx={{ minWidth: 220 }}
+        sx={{ width: { xs: "100%", sm: 220 } }}
         disabled={selectedCount === 0}
         onChange={(_, value) => {
           if (value) {
@@ -98,13 +98,13 @@ export function SsBulkActionToolbar({
         dispatch={dispatch}
       />
 
-      <Stack direction="row" spacing={1} sx={{ ml: "auto" }}>
+      <Stack direction="row" flexWrap="wrap" gap={1} sx={{ ml: { sm: "auto" } }}>
         <Button
           size="small"
           variant="outlined"
           onClick={() => dispatch({ type: "SS_INVERT_SELECTION" })}
         >
-          Invert Selection
+          Invert selection
         </Button>
         <Button
           size="small"
@@ -117,7 +117,7 @@ export function SsBulkActionToolbar({
           }}
           disabled={selectedCount === 0}
         >
-          Copy Selection as CSV
+          Copy CSV
         </Button>
       </Stack>
     </Paper>

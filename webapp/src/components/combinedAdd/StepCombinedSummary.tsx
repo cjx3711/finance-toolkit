@@ -13,6 +13,7 @@ import {
   TableRow,
   Typography,
 } from "@mui/material";
+import { expenseTableSx } from "../expenseTable";
 import { useCallback, useMemo, useState } from "react";
 import {
   computeSplitShares,
@@ -310,17 +311,28 @@ export function StepCombinedSummary({
           new draft for any remaining expenses; this draft will not resend them.
         </Alert>
       )}
-      <Typography variant="body1">
-        {formatNumber(rowsToSubmit.length)} expense(s) ready — {formatNumber(splitsmartCount)} also to
-        SplitSmart.
-      </Typography>
+      {!submission && rowsToSubmit.length > 0 && (
+        <Typography variant="body1">
+          {formatNumber(rowsToSubmit.length)} {rowsToSubmit.length === 1 ? "expense" : "expenses"} ready · {formatNumber(splitsmartCount)} shared
+        </Typography>
+      )}
+
+      {submitResult && !submitting && (
+        <Alert severity={submitResult.failed > 0 ? "warning" : "success"}>
+          {formatNumber(submitResult.ssCreated)} SplitSmart{" "}
+          {submitResult.ssCreated === 1 ? "expense" : "expenses"} and{" "}
+          {formatNumber(submitResult.toshlCreated)} Toshl{" "}
+          {submitResult.toshlCreated === 1 ? "entry" : "entries"} created
+          {submitResult.failed > 0 && `, ${formatNumber(submitResult.failed)} failed`}.
+        </Alert>
+      )}
 
       {summaryByCurrency.size > 0 && (
         <Box>
           <Typography variant="subtitle2" gutterBottom>
             Total by currency
           </Typography>
-          <Stack direction="row" spacing={2} flexWrap="wrap">
+          <Stack direction="row" gap={2} flexWrap="wrap">
             {Array.from(summaryByCurrency.entries()).map(([curr, amt]) => (
               <Typography key={curr} variant="body2">
                 {curr}: {formatAmount(amt, curr, currencyDecimals)}
@@ -331,7 +343,7 @@ export function StepCombinedSummary({
       )}
 
       <TableContainer>
-        <Table size="small">
+        <Table sx={expenseTableSx} size="small">
           <TableHead>
             <TableRow>
               <TableCell>Date</TableCell>
@@ -350,16 +362,17 @@ export function StepCombinedSummary({
                 <TableRow key={row._id}>
                   <TableCell>{row.date}</TableCell>
                   <TableCell>{row.description}</TableCell>
-                  <TableCell align="right">
+                  <TableCell data-label="Amount" align="right">
                     {formatMinorAmount(shares.costMinor, decimals)} {row.currency}
                   </TableCell>
-                  <TableCell>{row.toshlCategoryDisplay}</TableCell>
+                  <TableCell data-label="Toshl category">{row.toshlCategoryDisplay}</TableCell>
                   <TableCell>
                     {row.splitsmartEnabled ? (
                       <Stack spacing={0.5} alignItems="flex-start">
                         <Chip
                           size="small"
                           color="primary"
+                          sx={{ height: "auto", "& .MuiChip-label": { whiteSpace: "normal" } }}
                           label={`SplitSmart · Paid by ${shares.friends.find((f) => f.paidMinor)?.label ?? "you"}`}
                         />
                         {shares.friends.map((f) => (
@@ -372,7 +385,7 @@ export function StepCombinedSummary({
                       <Chip size="small" label="Toshl only" />
                     )}
                   </TableCell>
-                  <TableCell align="right">
+                  <TableCell data-label="Your share" align="right">
                     {row.splitsmartEnabled
                       ? `${formatMinorAmount(shares.meOwedMinor, decimals)} ${row.currency}`
                       : `${formatMinorAmount(shares.costMinor, decimals)} ${row.currency}`}
@@ -393,18 +406,10 @@ export function StepCombinedSummary({
         </Box>
       )}
 
-      {submitResult && !submitting && (
-        <Alert severity={submitResult.failed > 0 ? "warning" : "success"}>
-          {formatNumber(submitResult.ssCreated)} SplitSmart expense(s) and{" "}
-          {formatNumber(submitResult.toshlCreated)} Toshl entry(ies) created
-          {submitResult.failed > 0 && `, ${formatNumber(submitResult.failed)} failed`}.
-        </Alert>
-      )}
-
       {submitResult && unprocessedRows.length > 0 && (
         <Alert severity="info">
-          {formatNumber(unprocessedRows.length)} expense(s) were not processed (unselected,
-          incomplete, or failed the duplicate check).
+          {formatNumber(unprocessedRows.length)}{" "}
+          {unprocessedRows.length === 1 ? "expense was" : "expenses were"} excluded from submission.
         </Alert>
       )}
 
@@ -424,7 +429,7 @@ export function StepCombinedSummary({
         </Alert>
       )}
 
-      <Stack direction="row" spacing={2}>
+      <Stack direction="row" gap={1.5} flexWrap="wrap">
         {!submission && (
           <>
             <Button
@@ -459,7 +464,7 @@ export function StepCombinedSummary({
             </Button>
             {unprocessedRows.length > 0 && (
               <Button variant="outlined" onClick={handleDownloadUnprocessed}>
-                Download unprocessed CSV ({formatNumber(unprocessedRows.length)})
+                Download excluded CSV ({formatNumber(unprocessedRows.length)})
               </Button>
             )}
           </>
