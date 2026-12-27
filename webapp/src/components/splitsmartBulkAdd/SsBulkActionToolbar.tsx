@@ -1,16 +1,16 @@
 import {
   Autocomplete,
   Button,
-  MenuItem,
   Paper,
   Stack,
   TextField,
   Typography,
 } from "@mui/material";
 import { useMemo } from "react";
+import { BulkSplitControls } from "./SplitEditor";
 import { friendName, SplitSmartFriend } from "../../splitsmartApi";
 import { SsBulkAddAction } from "../../SplitSmartBulkAdd";
-import { SsCategory, SplitType, SsBulkExpenseRow } from "./splitsmartBulkAddTypes";
+import { SsCategory, SsBulkExpenseRow } from "./splitsmartBulkAddTypes";
 import { formatNumber } from "../../formatNumber";
 
 interface SsBulkActionToolbarProps {
@@ -21,13 +21,6 @@ interface SsBulkActionToolbarProps {
   friends: SplitSmartFriend[];
   dispatch: React.Dispatch<SsBulkAddAction>;
 }
-
-const SPLIT_OPTIONS: { value: SplitType; label: string }[] = [
-  { value: "i_paid_50_50", label: "I paid, 50:50 split" },
-  { value: "they_paid_50_50", label: "They paid, 50:50 split" },
-  { value: "they_owe_me_all", label: "Other party owes me everything" },
-  { value: "i_owe_them_all", label: "I owe other party everything" },
-];
 
 function ssRowsToCsv(rows: SsBulkExpenseRow[]): string {
   const header = "date,description,amount,currency,category";
@@ -83,7 +76,7 @@ export function SsBulkActionToolbar({
         size="small"
         options={categoryOptions}
         getOptionLabel={(o) => o.label}
-        sx={{ minWidth: 220 }}
+        sx={{ width: { xs: "100%", sm: 220 } }}
         disabled={selectedCount === 0}
         onChange={(_, value) => {
           if (value) {
@@ -99,54 +92,19 @@ export function SsBulkActionToolbar({
         )}
       />
 
-      <Autocomplete
-        size="small"
+      <BulkSplitControls
         options={friendOptions}
-        getOptionLabel={(o) => o.label}
-        sx={{ minWidth: 180 }}
         disabled={selectedCount === 0}
-        onChange={(_, value) => {
-          if (value) {
-            dispatch({
-              type: "SS_BULK_SET_FRIEND",
-              friendId: value.id,
-              friendDisplay: value.label,
-            });
-          }
-        }}
-        renderInput={(params) => <TextField {...params} label="Set Friend" />}
+        dispatch={dispatch}
       />
 
-      <TextField
-        select
-        size="small"
-        label="Set Split"
-        sx={{ minWidth: 220 }}
-        disabled={selectedCount === 0}
-        defaultValue=""
-        onChange={(e) => {
-          const val = e.target.value as SplitType;
-          if (val) {
-            dispatch({ type: "SS_BULK_SET_SPLIT_TYPE", splitType: val });
-          }
-        }}>
-        <MenuItem value="" disabled>
-          — pick split —
-        </MenuItem>
-        {SPLIT_OPTIONS.map((opt) => (
-          <MenuItem key={opt.value} value={opt.value}>
-            {opt.label}
-          </MenuItem>
-        ))}
-      </TextField>
-
-      <Stack direction="row" spacing={1} sx={{ ml: "auto" }}>
+      <Stack direction="row" flexWrap="wrap" gap={1} sx={{ ml: { sm: "auto" } }}>
         <Button
           size="small"
           variant="outlined"
           onClick={() => dispatch({ type: "SS_INVERT_SELECTION" })}
         >
-          Invert Selection
+          Invert selection
         </Button>
         <Button
           size="small"
@@ -159,7 +117,7 @@ export function SsBulkActionToolbar({
           }}
           disabled={selectedCount === 0}
         >
-          Copy Selection as CSV
+          Copy CSV
         </Button>
       </Stack>
     </Paper>

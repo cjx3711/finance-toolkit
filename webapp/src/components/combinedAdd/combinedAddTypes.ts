@@ -7,17 +7,17 @@ import {
   normalizeName,
 } from "../bulkAdd/bulkAddTypes";
 import {
-  SplitType,
   SplitSmartExpense,
   SsCategory,
 } from "../splitsmartBulkAdd/splitsmartBulkAddTypes";
+import type { SplitSettings } from "../splitsmartBulkAdd/split";
 import { formatNumber } from "../../formatNumber";
 
 // --- Types ---
 
 // A unified row carrying both the Toshl side (every row) and the SplitSmart
 // side (only used when splitsmartEnabled).
-export type CombinedRow = {
+export type CombinedRow = SplitSettings & {
   _id: string;
   date: string;
   description: string;
@@ -32,12 +32,6 @@ export type CombinedRow = {
   splitsmartEnabled: boolean;
   ssCategoryId: number | null;
   ssCategoryDisplay: string;
-  friendId: string | null;
-  friendDisplay: string;
-  splitType: SplitType;
-  customPayer: "me" | "them";
-  myShares: number;
-  theirShares: number;
 };
 
 export type CombinedAddStep = 0 | 1 | 2 | 3;
@@ -336,6 +330,15 @@ export function parseCsvToCombinedRows(
     }
     if (id) seenIds.add(id);
     const row: CombinedRow = {
+      ...(original ?? {
+        splitsmartEnabled: false,
+        friendId: null,
+        friendDisplay: "",
+        splitType: "i_paid_50_50",
+        customPayer: "me",
+        myShares: 1,
+        theirShares: 1,
+      }),
       _id: original?._id ?? crypto.randomUUID(),
       date,
       description,
@@ -348,26 +351,10 @@ export function parseCsvToCombinedRows(
         catMatch ? catMatch.id : null,
         tagEntries,
       ),
-      splitsmartEnabled: false,
       ssCategoryId,
       ssCategoryDisplay,
-      friendId: null,
-      friendDisplay: "",
-      splitType: "i_paid_50_50",
-      customPayer: "me",
-      myShares: 1,
-      theirShares: 1,
     };
     if (original) {
-      Object.assign(row, {
-        splitsmartEnabled: original.splitsmartEnabled,
-        friendId: original.friendId,
-        friendDisplay: original.friendDisplay,
-        splitType: original.splitType,
-        customPayer: original.customPayer,
-        myShares: original.myShares,
-        theirShares: original.theirShares,
-      });
       // Preserve resolved IDs when a category/tag has disappeared from the latest lookup.
       if (categoryVal === original.toshlCategoryDisplay)
         row.toshlCategoryId = original.toshlCategoryId;

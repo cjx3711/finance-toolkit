@@ -48,14 +48,9 @@ export function StepSsCsvInput({
 
   return (
     <Stack spacing={2}>
-      <Alert severity="warning">
-        <strong>Limitation:</strong> each expense can only involve one other
-        friend. For more complex splits, use the SplitSmart webapp.
-      </Alert>
-
       <Alert severity="info">
-        Use an LLM to format your data into CSV. The prompt includes your
-        SplitSmart categories so the LLM can pre-fill them automatically.
+        In Review &amp; Edit, choose one or more friends for each expense.
+        Split equally or use Custom shares to adjust each person’s portion.
       </Alert>
 
       <Button

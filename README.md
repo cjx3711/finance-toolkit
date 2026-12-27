@@ -13,6 +13,18 @@ manual typing as possible. Four tools:
 Live at **[finance-toolkit.cjx3711.com](https://finance-toolkit.cjx3711.com)**.
 The old `split2toshl.cjx3711.com` 301s here.
 
+## Splitting with friends
+
+In either SplitSmart import tool, use **Split with** during review to choose
+one or more friends. The default splits the bill equally with you as payer.
+Choose **Custom shares** to select the payer and change individual weights.
+For example, 1, 2 and 1 split an $84 bill into $21, $42 and $21. A zero
+weight excludes that person from the cost. To reuse a list of friends across
+selected rows, choose **Set friends** and **Apply**.
+
+Each shared row creates one SplitSmart expense. The combined tool records only
+your portion in Toshl and skips that entry when your portion is zero.
+
 ## Combined import drafts
 
 The **Add to Toshl + SplitSmart** editor automatically saves named drafts in
@@ -39,7 +51,7 @@ changes, including removed rows and their settings. Each draft retains its last
 The review toolbar can select matching tags, Toshl categories, or SplitSmart
 categories, either on their own or added to the current selection. Enabling
 SplitSmart on a row without a friend copies the nearest earlier shared row's
-friend.
+list of friends.
 
 Submission progress is saved as a receipt. Submitted or interrupted drafts
 cannot resend expenses; check both services before starting a new draft to

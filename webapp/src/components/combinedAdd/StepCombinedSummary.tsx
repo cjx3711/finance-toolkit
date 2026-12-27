@@ -13,13 +13,16 @@ import {
   TableRow,
   Typography,
 } from "@mui/material";
+import { expenseTableSx } from "../expenseTable";
 import { useCallback, useMemo, useState } from "react";
-import type { CombinedAddAction } from "./combinedAddReducer";
-import { CombinedAddState, CombinedRow } from "./combinedAddTypes";
 import {
   computeSplitShares,
+  expensePath,
   toExpenseBody,
-} from "../splitsmartBulkAdd/splitsmartBulkAddTypes";
+  validSplit,
+} from "../splitsmartBulkAdd/split";
+import type { CombinedAddAction } from "./combinedAddReducer";
+import { CombinedAddState, CombinedRow } from "./combinedAddTypes";
 import { useUserAccounts } from "../../hooks/useAccounts";
 import {
   decimalsFor,
@@ -79,7 +82,7 @@ export function StepCombinedSummary({
         duplicateCheckedIds.has(r._id) &&
         r.toshlCategoryId !== null &&
         (!r.splitsmartEnabled ||
-          (r.friendId !== null && r.ssCategoryId !== null)),
+          (validSplit(r) && r.ssCategoryId !== null)),
     );
   }, [rows, selectedIds, duplicateCheckedIds]);
 
@@ -191,7 +194,7 @@ export function StepCombinedSummary({
     for (let i = 0; i < rowsToSubmit.length; i++) {
       const row = rowsToSubmit[i];
 
-      if (row.splitsmartEnabled && row.friendId) {
+      if (row.splitsmartEnabled) {
         // 1. Create the SplitSmart expense first to obtain its id.
         const decimals = decimalsFor(row.currency, currencyDecimals);
         const shares = computeSplitShares(row, decimals);
@@ -204,7 +207,7 @@ export function StepCombinedSummary({
         let expenseId: string | null = null;
         try {
           const res = await fetch(
-            `/api/splitsmart/friends/${row.friendId}/expenses`,
+            expensePath(shares),
             {
               method: "POST",
               headers: {
@@ -248,7 +251,7 @@ export function StepCombinedSummary({
           ];
           const ok = await createToshlEntry(row, myShare, tagIds, {
             expense_id: expenseId,
-            friends: [row.friendDisplay],
+            friends: shares.friends.map((f) => f.label),
           });
           if (ok) toshlCreated++;
           else failed++;
@@ -308,17 +311,28 @@ export function StepCombinedSummary({
           new draft for any remaining expenses; this draft will not resend them.
         </Alert>
       )}
-      <Typography variant="body1">
-        {formatNumber(rowsToSubmit.length)} expense(s) ready — {formatNumber(splitsmartCount)} also to
-        SplitSmart.
-      </Typography>
+      {!submission && rowsToSubmit.length > 0 && (
+        <Typography variant="body1">
+          {formatNumber(rowsToSubmit.length)} {rowsToSubmit.length === 1 ? "expense" : "expenses"} ready · {formatNumber(splitsmartCount)} shared
+        </Typography>
+      )}
+
+      {submitResult && !submitting && (
+        <Alert severity={submitResult.failed > 0 ? "warning" : "success"}>
+          {formatNumber(submitResult.ssCreated)} SplitSmart{" "}
+          {submitResult.ssCreated === 1 ? "expense" : "expenses"} and{" "}
+          {formatNumber(submitResult.toshlCreated)} Toshl{" "}
+          {submitResult.toshlCreated === 1 ? "entry" : "entries"} created
+          {submitResult.failed > 0 && `, ${formatNumber(submitResult.failed)} failed`}.
+        </Alert>
+      )}
 
       {summaryByCurrency.size > 0 && (
         <Box>
           <Typography variant="subtitle2" gutterBottom>
             Total by currency
           </Typography>
-          <Stack direction="row" spacing={2} flexWrap="wrap">
+          <Stack direction="row" gap={2} flexWrap="wrap">
             {Array.from(summaryByCurrency.entries()).map(([curr, amt]) => (
               <Typography key={curr} variant="body2">
                 {curr}: {formatAmount(amt, curr, currencyDecimals)}
@@ -329,7 +343,7 @@ export function StepCombinedSummary({
       )}
 
       <TableContainer>
-        <Table size="small">
+        <Table sx={expenseTableSx} size="small">
           <TableHead>
             <TableRow>
               <TableCell>Date</TableCell>
@@ -348,22 +362,30 @@ export function StepCombinedSummary({
                 <TableRow key={row._id}>
                   <TableCell>{row.date}</TableCell>
                   <TableCell>{row.description}</TableCell>
-                  <TableCell align="right">
+                  <TableCell data-label="Amount" align="right">
                     {formatMinorAmount(shares.costMinor, decimals)} {row.currency}
                   </TableCell>
-                  <TableCell>{row.toshlCategoryDisplay}</TableCell>
+                  <TableCell data-label="Toshl category">{row.toshlCategoryDisplay}</TableCell>
                   <TableCell>
                     {row.splitsmartEnabled ? (
-                      <Chip
-                        size="small"
-                        color="primary"
-                        label={`SplitSmart · ${row.friendDisplay}`}
-                      />
+                      <Stack spacing={0.5} alignItems="flex-start">
+                        <Chip
+                          size="small"
+                          color="primary"
+                          sx={{ height: "auto", "& .MuiChip-label": { whiteSpace: "normal" } }}
+                          label={`SplitSmart · Paid by ${shares.friends.find((f) => f.paidMinor)?.label ?? "you"}`}
+                        />
+                        {shares.friends.map((f) => (
+                          <span key={f.id}>
+                            {f.label} · {formatMinorAmount(f.owedMinor, decimals)} {row.currency}
+                          </span>
+                        ))}
+                      </Stack>
                     ) : (
                       <Chip size="small" label="Toshl only" />
                     )}
                   </TableCell>
-                  <TableCell align="right">
+                  <TableCell data-label="Your share" align="right">
                     {row.splitsmartEnabled
                       ? `${formatMinorAmount(shares.meOwedMinor, decimals)} ${row.currency}`
                       : `${formatMinorAmount(shares.costMinor, decimals)} ${row.currency}`}
@@ -384,18 +406,10 @@ export function StepCombinedSummary({
         </Box>
       )}
 
-      {submitResult && !submitting && (
-        <Alert severity={submitResult.failed > 0 ? "warning" : "success"}>
-          {formatNumber(submitResult.ssCreated)} SplitSmart expense(s) and{" "}
-          {formatNumber(submitResult.toshlCreated)} Toshl entry(ies) created
-          {submitResult.failed > 0 && `, ${formatNumber(submitResult.failed)} failed`}.
-        </Alert>
-      )}
-
       {submitResult && unprocessedRows.length > 0 && (
         <Alert severity="info">
-          {formatNumber(unprocessedRows.length)} expense(s) were not processed (unselected,
-          incomplete, or failed the duplicate check).
+          {formatNumber(unprocessedRows.length)}{" "}
+          {unprocessedRows.length === 1 ? "expense was" : "expenses were"} excluded from submission.
         </Alert>
       )}
 
@@ -415,7 +429,7 @@ export function StepCombinedSummary({
         </Alert>
       )}
 
-      <Stack direction="row" spacing={2}>
+      <Stack direction="row" gap={1.5} flexWrap="wrap">
         {!submission && (
           <>
             <Button
@@ -450,7 +464,7 @@ export function StepCombinedSummary({
             </Button>
             {unprocessedRows.length > 0 && (
               <Button variant="outlined" onClick={handleDownloadUnprocessed}>
-                Download unprocessed CSV ({formatNumber(unprocessedRows.length)})
+                Download excluded CSV ({formatNumber(unprocessedRows.length)})
               </Button>
             )}
           </>

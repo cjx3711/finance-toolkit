@@ -1,18 +1,11 @@
-import { toMinor } from "../../currencyMinor";
+import type { SplitSettings } from "./split";
 export type { SplitSmartExpense } from "../../splitsmartApi";
 import type { SplitSmartExpense } from "../../splitsmartApi";
 import { formatNumber } from "../../formatNumber";
 
 // --- Types ---
 
-export type SplitType =
-  | "they_owe_me_all"
-  | "i_owe_them_all"
-  | "i_paid_50_50"
-  | "they_paid_50_50"
-  | "custom";
-
-export type SsBulkExpenseRow = {
+export type SsBulkExpenseRow = SplitSettings & {
   _id: string;
   date: string;
   description: string;
@@ -20,12 +13,6 @@ export type SsBulkExpenseRow = {
   currency: string;
   categoryId: number | null;
   categoryDisplay: string;
-  friendId: string | null;
-  friendDisplay: string;
-  splitType: SplitType;
-  customPayer: "me" | "them";
-  myShares: number;
-  theirShares: number;
 };
 
 export type SsCategory = {
@@ -53,136 +40,6 @@ export type SsBulkAddState = {
   isLoadingDuplicates: boolean;
   duplicateCheckComplete: boolean;
 };
-
-// --- Split calculation ---
-
-/**
- * Who paid what and who owes what, in integer minor units.
- *
- * SplitSmart rejects a write unless SUM(paid) and SUM(owed) both equal
- * costMinor exactly, so every figure here derives from one rounding of the
- * cost. `decimals` comes from the currency, not a constant: halving a JPY
- * amount at 2dp used to invent cents that do not exist.
- */
-export type SsSplitShares = {
-  costMinor: number;
-  mePaidMinor: number;
-  meOwedMinor: number;
-  friendPaidMinor: number;
-  friendOwedMinor: number;
-};
-
-export function computeSplitShares(
-  row: Pick<
-    SsBulkExpenseRow,
-    "amount" | "splitType" | "customPayer" | "myShares" | "theirShares"
-  >,
-  decimals: number
-): SsSplitShares {
-  const costMinor = toMinor(row.amount, decimals);
-  // Halve in minor units and give the other side the exact remainder, so an
-  // odd cost still sums to the total instead of losing or gaining a unit.
-  const half = Math.floor(costMinor / 2);
-
-  switch (row.splitType) {
-    case "they_owe_me_all":
-      return {
-        costMinor,
-        mePaidMinor: costMinor,
-        meOwedMinor: 0,
-        friendPaidMinor: 0,
-        friendOwedMinor: costMinor,
-      };
-    case "i_owe_them_all":
-      return {
-        costMinor,
-        mePaidMinor: 0,
-        meOwedMinor: costMinor,
-        friendPaidMinor: costMinor,
-        friendOwedMinor: 0,
-      };
-    case "i_paid_50_50":
-      return {
-        costMinor,
-        mePaidMinor: costMinor,
-        meOwedMinor: half,
-        friendPaidMinor: 0,
-        friendOwedMinor: costMinor - half,
-      };
-    case "they_paid_50_50":
-      return {
-        costMinor,
-        mePaidMinor: 0,
-        meOwedMinor: half,
-        friendPaidMinor: costMinor,
-        friendOwedMinor: costMinor - half,
-      };
-    case "custom": {
-      const total = row.myShares + row.theirShares;
-      if (total <= 0) {
-        return {
-          costMinor,
-          mePaidMinor: 0,
-          meOwedMinor: 0,
-          friendPaidMinor: 0,
-          friendOwedMinor: 0,
-        };
-      }
-      const myOwed = Math.round((costMinor * row.myShares) / total);
-      const theirOwed = costMinor - myOwed;
-      const iPaid = row.customPayer === "me";
-      return {
-        costMinor,
-        mePaidMinor: iPaid ? costMinor : 0,
-        meOwedMinor: myOwed,
-        friendPaidMinor: iPaid ? 0 : costMinor,
-        friendOwedMinor: theirOwed,
-      };
-    }
-  }
-}
-
-/**
- * The body SplitSmart's POST /expenses wants. `exact` with `input` set to each
- * person's owed minor units keeps the arithmetic above authoritative instead
- * of asking the server to re-derive it from a split rule.
- */
-export function toExpenseBody(
-  // Structural rather than SsBulkExpenseRow so the combined tool, whose row
-  // carries a Toshl side too, can pass its own shape without a cast.
-  row: {
-    description: string;
-    date: string;
-    currency: string;
-    categoryId: number | null;
-    friendId: string | null;
-  },
-  shares: SsSplitShares,
-  myUserId: string,
-  extra?: Record<string, unknown>
-) {
-  return {
-    description: row.description,
-    date: row.date,
-    costMinor: shares.costMinor,
-    currencyCode: row.currency,
-    categoryId: row.categoryId,
-    splitType: "exact" as const,
-    participants: [
-      {
-        userId: myUserId,
-        paidMinor: shares.mePaidMinor,
-        input: shares.meOwedMinor,
-      },
-      {
-        userId: row.friendId,
-        paidMinor: shares.friendPaidMinor,
-        input: shares.friendOwedMinor,
-      },
-    ],
-    ...(extra ? { extra } : {}),
-  };
-}
 
 /**
  * GET /api/v1/categories is one flat list with `parent_id`, not Splitwise's

@@ -1,5 +1,7 @@
 import {
+  Button,
   Dialog,
+  DialogActions,
   DialogContent,
   DialogTitle,
   Stack,
@@ -10,10 +12,10 @@ import {
   TableRow,
   Typography,
 } from "@mui/material";
+import { expenseTableSx } from "../expenseTable";
 import { SplitSmartExpense, SsBulkExpenseRow } from "./splitsmartBulkAddTypes";
-import { decimalsFor, formatMinorAmount } from "../../currencyMinor";
+import { decimalsFor, formatAmount, formatMinorAmount } from "../../currencyMinor";
 import { useUserAccounts } from "../../hooks/useAccounts";
-import { formatNumber } from "../../formatNumber";
 
 interface SsDuplicateDetailsModalProps {
   open: boolean;
@@ -37,7 +39,7 @@ export function SsDuplicateDetailsModal({
       <DialogContent>
         <Stack spacing={2}>
           <Typography variant="subtitle2">New expense (from CSV)</Typography>
-          <Table size="small">
+          <Table sx={expenseTableSx} size="small">
             <TableHead>
               <TableRow>
                 <TableCell>Date</TableCell>
@@ -51,9 +53,9 @@ export function SsDuplicateDetailsModal({
               <TableRow>
                 <TableCell>{row.date}</TableCell>
                 <TableCell>{row.description}</TableCell>
-                <TableCell align="right">{formatNumber(row.amount, 2)}</TableCell>
-                <TableCell>{row.currency}</TableCell>
-                <TableCell>{row.categoryDisplay || "—"}</TableCell>
+                <TableCell data-label="Amount" align="right">{formatAmount(row.amount, row.currency, currencyDecimals)}</TableCell>
+                <TableCell data-label="Currency">{row.currency}</TableCell>
+                <TableCell data-label="Category">{row.categoryDisplay || "—"}</TableCell>
               </TableRow>
             </TableBody>
           </Table>
@@ -61,7 +63,7 @@ export function SsDuplicateDetailsModal({
           <Typography variant="subtitle2">
             Existing expenses in SplitSmart
           </Typography>
-          <Table size="small">
+          <Table sx={expenseTableSx} size="small">
             <TableHead>
               <TableRow>
                 <TableCell>Date</TableCell>
@@ -75,19 +77,22 @@ export function SsDuplicateDetailsModal({
                 <TableRow key={exp.id}>
                   <TableCell>{exp.date.slice(0, 10)}</TableCell>
                   <TableCell>{exp.description}</TableCell>
-                  <TableCell align="right">
+                  <TableCell data-label="Amount" align="right">
                     {formatMinorAmount(
                       exp.cost_minor,
                       decimalsFor(exp.currency_code, currencyDecimals)
                     )}
                   </TableCell>
-                  <TableCell>{exp.currency_code}</TableCell>
+                  <TableCell data-label="Currency">{exp.currency_code}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         </Stack>
       </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Close</Button>
+      </DialogActions>
     </Dialog>
   );
 }

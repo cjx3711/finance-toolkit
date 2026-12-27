@@ -12,15 +12,18 @@ import {
   TableRow,
   Typography,
 } from "@mui/material";
+import { expenseTableSx } from "../expenseTable";
 import { useCallback, useMemo, useState } from "react";
-import { SsBulkAddAction } from "../../SplitSmartBulkAdd";
 import {
-  SsBulkExpenseRow,
   computeSplitShares,
+  expensePath,
   toExpenseBody,
-} from "./splitsmartBulkAddTypes";
+  validSplit,
+} from "./split";
+import { SsBulkAddAction } from "../../SplitSmartBulkAdd";
+import type { SsBulkExpenseRow } from "./splitsmartBulkAddTypes";
 import { useUserAccounts } from "../../hooks/useAccounts";
-import { decimalsFor } from "../../currencyMinor";
+import { decimalsFor, formatAmount, formatMinorAmount } from "../../currencyMinor";
 import { formatNumber } from "../../formatNumber";
 
 function ssRowsToCsv(rows: SsBulkExpenseRow[]): string {
@@ -68,7 +71,7 @@ export function StepSsSummary({
         selectedIds.has(r._id) &&
         duplicateCheckedIds.has(r._id) &&
         r.categoryId !== null &&
-        r.friendId !== null
+        validSplit(r)
     );
   }, [rows, selectedIds, duplicateCheckedIds]);
 
@@ -113,20 +116,12 @@ export function StepSsSummary({
 
     for (let i = 0; i < rowsToSubmit.length; i++) {
       const row = rowsToSubmit[i];
-      if (!row.friendId) {
-        failed++;
-        console.error("Row has no friend selected:", row._id);
-        setProgress({ current: i + 1, total: rowsToSubmit.length });
-        continue;
-      }
       const decimals = decimalsFor(row.currency, currencyDecimals);
       const shares = computeSplitShares(row, decimals);
       const body = toExpenseBody(row, shares, myId);
 
       try {
-        // A one-on-one expense: group_id stays null and SplitSmart checks that
-        // the participants are exactly the two of us.
-        const res = await fetch(`/api/splitsmart/friends/${row.friendId}/expenses`, {
+        const res = await fetch(expensePath(shares), {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -168,19 +163,28 @@ export function StepSsSummary({
 
   return (
     <Stack spacing={2}>
-      <Typography variant="body1">
-        {formatNumber(rowsToSubmit.length)} expense(s) ready to add to SplitSmart.
-      </Typography>
+      {!submitResult && !submitting && rowsToSubmit.length > 0 && (
+        <Typography variant="body1">
+          {formatNumber(rowsToSubmit.length)} {rowsToSubmit.length === 1 ? "expense" : "expenses"} ready for SplitSmart
+        </Typography>
+      )}
+
+      {submitResult && !submitting && (
+        <Alert severity={submitResult.failed > 0 ? "warning" : "success"}>
+          {formatNumber(submitResult.success)} added successfully
+          {submitResult.failed > 0 && `, ${formatNumber(submitResult.failed)} failed`}
+        </Alert>
+      )}
 
       {summaryByCurrency.size > 0 && (
         <Box>
           <Typography variant="subtitle2" gutterBottom>
             Total by currency
           </Typography>
-          <Stack direction="row" spacing={2} flexWrap="wrap">
+          <Stack direction="row" gap={2} flexWrap="wrap">
             {Array.from(summaryByCurrency.entries()).map(([curr, amt]) => (
               <Typography key={curr} variant="body2">
-                {curr}: {formatNumber(amt, 2)}
+                {curr}: {formatAmount(amt, curr, currencyDecimals)}
               </Typography>
             ))}
           </Stack>
@@ -192,7 +196,7 @@ export function StepSsSummary({
           <Typography variant="subtitle2" gutterBottom>
             By category
           </Typography>
-          <Stack direction="row" spacing={2} flexWrap="wrap">
+          <Stack direction="row" gap={2} flexWrap="wrap">
             {Array.from(categoryBreakdown.entries()).map(([cat, count]) => (
               <Typography key={cat} variant="body2">
                 {cat}: {formatNumber(count)}
@@ -203,7 +207,7 @@ export function StepSsSummary({
       )}
 
       <TableContainer>
-        <Table size="small">
+        <Table sx={expenseTableSx} size="small">
           <TableHead>
             <TableRow>
               <TableCell>Date</TableCell>
@@ -211,29 +215,33 @@ export function StepSsSummary({
               <TableCell align="right">Amount</TableCell>
               <TableCell>Currency</TableCell>
               <TableCell>Category</TableCell>
-              <TableCell>Friend</TableCell>
-              <TableCell>Split</TableCell>
+              <TableCell>Paid by</TableCell>
+              <TableCell>Shares</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
-            {rowsToSubmit.map((row) => (
-              <TableRow key={row._id}>
-                <TableCell>{row.date}</TableCell>
-                <TableCell>{row.description}</TableCell>
-                <TableCell align="right">{formatNumber(row.amount, 2)}</TableCell>
-                <TableCell>{row.currency}</TableCell>
-                <TableCell>{row.categoryDisplay}</TableCell>
-                <TableCell>{row.friendDisplay}</TableCell>
-                <TableCell>
-                  {row.splitType === "i_paid_50_50" && "I paid, 50:50"}
-                  {row.splitType === "they_paid_50_50" && "They paid, 50:50"}
-                  {row.splitType === "they_owe_me_all" && "They owe all"}
-                  {row.splitType === "i_owe_them_all" && "I owe all"}
-                  {row.splitType === "custom" &&
-                    `Custom (${formatNumber(row.myShares)}:${formatNumber(row.theirShares)}, ${row.customPayer === "me" ? "I" : "They"} paid)`}
-                </TableCell>
-              </TableRow>
-            ))}
+            {rowsToSubmit.map((row) => {
+              const decimals = decimalsFor(row.currency, currencyDecimals);
+              const shares = computeSplitShares(row, decimals);
+              return (
+                <TableRow key={row._id}>
+                  <TableCell>{row.date}</TableCell>
+                  <TableCell>{row.description}</TableCell>
+                  <TableCell data-label="Amount" align="right">{formatAmount(row.amount, row.currency, currencyDecimals)}</TableCell>
+                  <TableCell data-label="Currency">{row.currency}</TableCell>
+                  <TableCell data-label="Category">{row.categoryDisplay}</TableCell>
+                  <TableCell data-label="Paid by">{shares.friends.find((f) => f.paidMinor)?.label ?? "You"}</TableCell>
+                  <TableCell data-label="Shares">
+                    <Stack spacing={0.5}>
+                      <span>You · {formatMinorAmount(shares.meOwedMinor, decimals)}</span>
+                      {shares.friends.map((f) => (
+                        <span key={f.id}>{f.label} · {formatMinorAmount(f.owedMinor, decimals)}</span>
+                      ))}
+                    </Stack>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
           </TableBody>
         </Table>
       </TableContainer>
@@ -247,31 +255,24 @@ export function StepSsSummary({
         </Box>
       )}
 
-      {submitResult && !submitting && (
-        <Alert severity={submitResult.failed > 0 ? "warning" : "success"}>
-          {formatNumber(submitResult.success)} added successfully
-          {submitResult.failed > 0 && `, ${formatNumber(submitResult.failed)} failed`}
-        </Alert>
-      )}
-
       {submitResult && unprocessedRows.length > 0 && (
         <Alert severity="info">
-          {formatNumber(unprocessedRows.length)} expense(s) were not processed (unselected or
-          failed duplicate check).
+          {formatNumber(unprocessedRows.length)}{" "}
+          {unprocessedRows.length === 1 ? "expense was" : "expenses were"} excluded from submission.
         </Alert>
       )}
 
       {!submitResult && !submitting && rowsToSubmit.length === 0 && (
         <Alert severity="warning">
           No expenses ready to submit.
-          {rows.filter((r) => selectedIds.has(r._id) && r.categoryId !== null && r.friendId !== null && !duplicateCheckedIds.has(r._id)).length > 0 &&
+          {rows.filter((r) => selectedIds.has(r._id) && r.categoryId !== null && validSplit(r) && !duplicateCheckedIds.has(r._id)).length > 0 &&
             " Some selected expenses were not confirmed in the duplicate check step."}
-          {rows.filter((r) => selectedIds.has(r._id) && (r.categoryId === null || r.friendId === null)).length > 0 &&
-            " Some selected expenses are missing a category or friend."}
+          {rows.filter((r) => selectedIds.has(r._id) && (r.categoryId === null || !validSplit(r))).length > 0 &&
+            " Some selected expenses need a category or a valid split."}
         </Alert>
       )}
 
-      <Stack direction="row" spacing={2}>
+      <Stack direction="row" gap={1.5} flexWrap="wrap">
         {!submitResult && (
           <>
             <Button
@@ -296,7 +297,7 @@ export function StepSsSummary({
             </Button>
             {unprocessedRows.length > 0 && (
               <Button variant="outlined" onClick={handleDownloadUnprocessed}>
-                Download unprocessed CSV ({formatNumber(unprocessedRows.length)})
+                Download excluded CSV ({formatNumber(unprocessedRows.length)})
               </Button>
             )}
           </>

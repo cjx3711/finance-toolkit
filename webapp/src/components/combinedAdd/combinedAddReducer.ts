@@ -1,3 +1,9 @@
+import {
+  editSplits,
+  splitFriends,
+  withSplitFriends,
+  type SplitEdit,
+} from "../splitsmartBulkAdd/split";
 import type { ToshlExpense } from "../../hooks/useAccounts";
 import {
   CombinedAddState,
@@ -8,10 +14,7 @@ import {
   isValidCombinedDate,
   sortCombinedRows,
 } from "./combinedAddTypes";
-import type {
-  SplitType,
-  SplitSmartExpense,
-} from "../splitsmartBulkAdd/splitsmartBulkAddTypes";
+import type { SplitSmartExpense } from "../splitsmartBulkAdd/splitsmartBulkAddTypes";
 import type { BulkTagEntry } from "../bulkAdd/bulkAddTypes";
 
 // --- Actions ---
@@ -62,24 +65,9 @@ export type CombinedAddAction =
       categoryId: number | null;
       categoryDisplay: string;
     }
-  | {
-      type: "SET_ROW_FRIEND";
-      id: string;
-      friendId: string | null;
-      friendDisplay: string;
-    }
-  | { type: "SET_ROW_SPLIT_TYPE"; id: string; splitType: SplitType }
-  | { type: "SET_ROW_CUSTOM_PAYER"; id: string; customPayer: "me" | "them" }
-  | {
-      type: "SET_ROW_CUSTOM_SHARES";
-      id: string;
-      myShares: number;
-      theirShares: number;
-    }
+  | SplitEdit
   // SplitSmart bulk
   | { type: "BULK_SET_SPLITSMART"; enabled: boolean }
-  | { type: "BULK_SET_FRIEND"; friendId: string; friendDisplay: string }
-  | { type: "BULK_SET_SPLIT_TYPE"; splitType: SplitType }
   | {
       type: "BULK_SET_SS_CATEGORY";
       categoryId: number;
@@ -144,13 +132,10 @@ function enableSplitSmart(rows: CombinedRow[], row: CombinedRow): CombinedRow {
     )
     .reverse()
     .find((r) => r.splitsmartEnabled && r.friendId !== null);
-  return {
-    ...row,
-    splitsmartEnabled: true,
-    ...(!row.friendId && previous
-      ? { friendId: previous.friendId, friendDisplay: previous.friendDisplay }
-      : {}),
-  };
+  const enabled = { ...row, splitsmartEnabled: true };
+  return !row.friendId && previous
+    ? withSplitFriends(enabled, splitFriends(previous))
+    : enabled;
 }
 
 function reduceCombinedAddState(
@@ -418,48 +403,15 @@ function reduceCombinedAddState(
         })),
       };
 
-    case "SET_ROW_FRIEND":
-      return {
-        ...state,
-        rows: updateRow(state.rows, action.id, (r) => ({
-          ...r,
-          friendId: action.friendId,
-          friendDisplay: action.friendDisplay,
-        })),
-      };
-
+    case "SET_ROW_FRIENDS":
     case "SET_ROW_SPLIT_TYPE":
-      return {
-        ...state,
-        rows: updateRow(state.rows, action.id, (r) => ({
-          ...r,
-          splitType: action.splitType,
-        })),
-      };
-
-    case "SET_ROW_CUSTOM_PAYER":
-      return {
-        ...state,
-        rows: updateRow(state.rows, action.id, (r) => ({
-          ...r,
-          customPayer: action.customPayer,
-        })),
-      };
-
+    case "SET_ROW_PAYER":
     case "SET_ROW_CUSTOM_SHARES":
-      if (
-        !Number.isFinite(action.myShares) ||
-        !Number.isFinite(action.theirShares)
-      )
-        return state;
-      return {
-        ...state,
-        rows: updateRow(state.rows, action.id, (r) => ({
-          ...r,
-          myShares: action.myShares,
-          theirShares: action.theirShares,
-        })),
-      };
+    case "BULK_SET_FRIENDS":
+    case "BULK_SET_SPLIT_TYPE": {
+      const rows = editSplits(state.rows, state.selectedIds, action);
+      return rows === state.rows ? state : { ...state, rows };
+    }
 
     case "BULK_SET_SPLITSMART":
       return {
@@ -469,30 +421,6 @@ function reduceCombinedAddState(
             ? action.enabled
               ? enableSplitSmart(state.rows, r)
               : { ...r, splitsmartEnabled: false }
-            : r,
-        ),
-      };
-
-    case "BULK_SET_FRIEND":
-      return {
-        ...state,
-        rows: state.rows.map((r) =>
-          state.selectedIds.has(r._id)
-            ? {
-                ...r,
-                friendId: action.friendId,
-                friendDisplay: action.friendDisplay,
-              }
-            : r,
-        ),
-      };
-
-    case "BULK_SET_SPLIT_TYPE":
-      return {
-        ...state,
-        rows: state.rows.map((r) =>
-          state.selectedIds.has(r._id)
-            ? { ...r, splitType: action.splitType }
             : r,
         ),
       };
