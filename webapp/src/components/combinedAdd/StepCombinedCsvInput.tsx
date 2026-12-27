@@ -56,9 +56,8 @@ export function StepCombinedCsvInput({
   return (
     <Stack spacing={2}>
       <Alert severity="info">
-        Use an LLM to format your data into the expected CSV format. Every row
-        is added to Toshl and carries a pre-filled SplitSmart category; in the
-        next step you tick which rows are shared and set the friend and split.
+        Paste your CSV below. In Review &amp; Edit, enable SplitSmart on shared
+        rows and choose one or more friends. Toshl records only your share.
       </Alert>
 
       <Button

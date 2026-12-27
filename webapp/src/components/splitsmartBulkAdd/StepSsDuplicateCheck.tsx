@@ -15,10 +15,11 @@ import {
 } from "@mui/material";
 import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import { useCallback, useEffect, useState } from "react";
+import { splitFriends } from "./split";
 import { SsBulkAddAction } from "../../SplitSmartBulkAdd";
 import { SplitSmartExpense, SsBulkExpenseRow } from "./splitsmartBulkAddTypes";
 import { amountsMatch, fetchRatesToUSD } from "../bulkAdd/currencyUtils";
-import { decimalsFor, fromMinorNumber } from "../../currencyMinor";
+import { decimalsFor, formatAmount, fromMinorNumber } from "../../currencyMinor";
 import { useUserAccounts } from "../../hooks/useAccounts";
 import { SsDuplicateDetailsModal } from "./SsDuplicateDetailsModal";
 import { ExchangeRatesModal } from "../bulkAdd/ExchangeRatesModal";
@@ -208,7 +209,7 @@ export function StepSsDuplicateCheck({
               <TableCell>Description</TableCell>
               <TableCell align="right">Amount</TableCell>
               <TableCell>Category</TableCell>
-              <TableCell>Friend</TableCell>
+              <TableCell>Friends</TableCell>
               <TableCell>Duplicates</TableCell>
             </TableRow>
           </TableHead>
@@ -234,10 +235,10 @@ export function StepSsDuplicateCheck({
                   </TableCell>
                   <TableCell>{row.description}</TableCell>
                   <TableCell align="right">
-                    {formatNumber(row.amount, 2)} {row.currency}
+                    {formatAmount(row.amount, row.currency, currencyDecimals)} {row.currency}
                   </TableCell>
                   <TableCell>{row.categoryDisplay || "—"}</TableCell>
-                  <TableCell>{row.friendDisplay || "—"}</TableCell>
+                  <TableCell>{splitFriends(row).map((f) => f.label).join(", ") || "—"}</TableCell>
                   <TableCell>
                     {hasDuplicates ? (
                       <Stack

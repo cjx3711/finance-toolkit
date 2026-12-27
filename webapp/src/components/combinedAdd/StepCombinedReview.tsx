@@ -12,7 +12,6 @@ import {
   Tooltip,
   FormControlLabel,
   IconButton,
-  MenuItem,
   Paper,
   Stack,
   TextField,
@@ -22,18 +21,16 @@ import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import { EditCombinedCsvDialog } from "./EditCombinedCsvDialog";
 import EditIcon from "@mui/icons-material/Edit";
 import { memo, useCallback, useMemo, useState } from "react";
+import { SplitEditor } from "../splitsmartBulkAdd/SplitEditor";
+import { validSplit } from "../splitsmartBulkAdd/split";
 import {
   ToshlCategory,
   ToshlTag,
   useUserAccounts,
 } from "../../hooks/useAccounts";
 import { friendName, SplitSmartFriend } from "../../splitsmartApi";
-import { decimalsFor, formatMinorAmount, formatAmount } from "../../currencyMinor";
-import {
-  SsCategory,
-  SplitType,
-  computeSplitShares,
-} from "../splitsmartBulkAdd/splitsmartBulkAddTypes";
+import { formatAmount } from "../../currencyMinor";
+import type { SsCategory } from "../splitsmartBulkAdd/splitsmartBulkAddTypes";
 import type { CombinedAddAction } from "./combinedAddReducer";
 import {
   CombinedEditorBuffer,
@@ -61,14 +58,6 @@ interface StepCombinedReviewProps {
 }
 
 type Option<T> = { id: T; label: string };
-
-const SPLIT_OPTIONS: { value: SplitType; label: string }[] = [
-  { value: "i_paid_50_50", label: "I paid, 50:50 split" },
-  { value: "they_paid_50_50", label: "They paid, 50:50 split" },
-  { value: "they_owe_me_all", label: "Other party owes me everything" },
-  { value: "i_owe_them_all", label: "I owe other party everything" },
-  { value: "custom", label: "Custom" },
-];
 
 const editableTextSx = {
   display: "block",
@@ -115,8 +104,6 @@ const CombinedReviewRow = memo(function CombinedReviewRow({
   onEditAmount,
 }: CombinedReviewRowProps) {
   const { currencyDecimals } = useUserAccounts();
-  const decimals = decimalsFor(row.currency, currencyDecimals);
-  const shares = computeSplitShares(row, decimals);
 
   return (
     <Paper variant="outlined" sx={{ p: 1.5, opacity: isSelected ? 1 : 0.55 }}>
@@ -276,7 +263,7 @@ const CombinedReviewRow = memo(function CombinedReviewRow({
 
           {(row.matchStatus !== "full" ||
             (row.splitsmartEnabled &&
-              (row.friendId === null || row.ssCategoryId === null))) && (
+              (!validSplit(row) || row.ssCategoryId === null))) && (
             <Chip
               label={
                 row.matchStatus === "none"
@@ -328,63 +315,12 @@ const CombinedReviewRow = memo(function CombinedReviewRow({
             borderColor: "primary.light",
           }}
         >
-          <Stack
-            direction="row"
-            spacing={1.5}
-            alignItems="flex-end"
-            flexWrap="wrap"
-            useFlexGap
+          <SplitEditor
+            row={row}
+            options={friendOptions}
+            selected={isSelected}
+            dispatch={dispatch}
           >
-            <Autocomplete
-              size="small"
-              options={friendOptions}
-              getOptionLabel={(o) => o.label}
-              value={
-                row.friendId !== null
-                  ? (friendOptions.find((o) => o.id === row.friendId) ?? null)
-                  : null
-              }
-              onChange={(_, value) =>
-                dispatch({
-                  type: "SET_ROW_FRIEND",
-                  id: row._id,
-                  friendId: value?.id ?? null,
-                  friendDisplay: value?.label ?? "",
-                })
-              }
-              sx={{ flex: "1 1 180px", minWidth: 160 }}
-              renderInput={(params) => (
-                <TextField
-                  {...params}
-                  variant="standard"
-                  label="Friend"
-                  error={row.friendId === null}
-                />
-              )}
-            />
-
-            <TextField
-              select
-              size="small"
-              variant="standard"
-              label="Split"
-              value={row.splitType}
-              onChange={(e) =>
-                dispatch({
-                  type: "SET_ROW_SPLIT_TYPE",
-                  id: row._id,
-                  splitType: e.target.value as SplitType,
-                })
-              }
-              sx={{ flex: "1 1 200px", minWidth: 180 }}
-            >
-              {SPLIT_OPTIONS.map((opt) => (
-                <MenuItem key={opt.value} value={opt.value}>
-                  {opt.label}
-                </MenuItem>
-              ))}
-            </TextField>
-
             <Autocomplete
               size="small"
               options={ssCategoryOptions}
@@ -414,81 +350,7 @@ const CombinedReviewRow = memo(function CombinedReviewRow({
                 />
               )}
             />
-
-            <Typography
-              variant="body2"
-              sx={{ alignSelf: "center", whiteSpace: "nowrap", ml: "auto" }}
-            >
-              Your share: {formatMinorAmount(shares.meOwedMinor, decimals)}{" "}
-              {row.currency}
-            </Typography>
-          </Stack>
-
-          {row.splitType === "custom" && (
-            <Stack
-              direction="row"
-              spacing={1.5}
-              alignItems="flex-end"
-              sx={{ mt: 1 }}
-              flexWrap="wrap"
-              useFlexGap
-            >
-              <TextField
-                select
-                size="small"
-                variant="standard"
-                label="Payer"
-                value={row.customPayer}
-                onChange={(e) =>
-                  dispatch({
-                    type: "SET_ROW_CUSTOM_PAYER",
-                    id: row._id,
-                    customPayer: e.target.value as "me" | "them",
-                  })
-                }
-                sx={{ width: 120 }}
-              >
-                <MenuItem value="me">Me</MenuItem>
-                <MenuItem value="them">
-                  {row.friendDisplay || "Friend"}
-                </MenuItem>
-              </TextField>
-              <TextField
-                size="small"
-                variant="standard"
-                label="My shares"
-                type="number"
-                value={row.myShares}
-                onChange={(e) =>
-                  dispatch({
-                    type: "SET_ROW_CUSTOM_SHARES",
-                    id: row._id,
-                    myShares: Math.max(0, Number(e.target.value)),
-                    theirShares: row.theirShares,
-                  })
-                }
-                inputProps={{ min: 0, step: 1 }}
-                sx={{ width: 90 }}
-              />
-              <TextField
-                size="small"
-                variant="standard"
-                label="Their shares"
-                type="number"
-                value={row.theirShares}
-                onChange={(e) =>
-                  dispatch({
-                    type: "SET_ROW_CUSTOM_SHARES",
-                    id: row._id,
-                    myShares: row.myShares,
-                    theirShares: Math.max(0, Number(e.target.value)),
-                  })
-                }
-                inputProps={{ min: 0, step: 1 }}
-                sx={{ width: 90 }}
-              />
-            </Stack>
-          )}
+          </SplitEditor>
         </Box>
       )}
     </Paper>
@@ -567,7 +429,7 @@ export function StepCombinedReview({
       (r) =>
         r.toshlCategoryId === null ||
         (r.splitsmartEnabled &&
-          (r.friendId === null || r.ssCategoryId === null)),
+          (!validSplit(r) || r.ssCategoryId === null)),
     );
   }, [selectedRows]);
 
@@ -682,7 +544,7 @@ export function StepCombinedReview({
       {selectedIds.size > 0 && hasIncomplete && (
         <Typography variant="body2" color="error">
           Every selected row needs a Toshl category, and every SplitSmart row
-          needs a friend and a SplitSmart category.
+          needs a SplitSmart category, at least one friend and a valid split.
         </Typography>
       )}
 

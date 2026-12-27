@@ -11,7 +11,7 @@ after(() => rm(directory, { recursive: true, force: true }));
 const outfile = join(directory, "combined.mjs");
 await build({
   stdin: {
-    contents: `export * from './src/components/combinedAdd/combinedAddReducer'; export * from './src/components/combinedAdd/combinedDrafts'; export * from './src/components/combinedAdd/combinedAddTypes';`,
+    contents: `export * from './src/components/combinedAdd/combinedAddReducer'; export * from './src/components/combinedAdd/combinedDrafts'; export * from './src/components/combinedAdd/combinedAddTypes'; export * from './src/components/splitsmartBulkAdd/split';`,
     resolveDir: process.cwd(),
     loader: "ts",
   },
@@ -28,6 +28,13 @@ const {
   deserializeDrafts,
   parseCsvToCombinedRows,
   combinedRowsToCsv,
+  computeSplitShares,
+  expensePath,
+  splitFriends,
+  splitPayer,
+  toExpenseBody,
+  validSplit,
+  withSplitFriends,
 } = await import(pathToFileURL(outfile).href);
 const csv =
   "date,description,amount,currency,category,tags,ss_category\n2026-09-26,MyBasket,19.25,USD,Consumables,Groceries,Groceries";
@@ -280,8 +287,8 @@ test("non-finite input cannot corrupt the stored draft collection", () => {
     reduce(previous, {
       type: "SET_ROW_CUSTOM_SHARES",
       id: original._id,
-      myShares: Infinity,
-      theirShares: 1,
+      friendId: null,
+      shares: Infinity,
     }),
     previous,
   );
@@ -512,4 +519,105 @@ test("history is bounded, supports old drafts, stays separate and cannot undo su
   assert.equal(receipt.undoStack.length, 0);
   assert.equal(reduce(receipt, { type: "UNDO" }), receipt);
   assert.equal(reduce(receipt, { type: "REDO" }), receipt);
+});
+
+const alex = { id: "alex", label: "Alex" };
+const maya = { id: "maya", label: "Maya" };
+
+test("one expense includes every participant, with one payer and exact weighted amounts", () => {
+  const expense = withSplitFriends(row({ amount: 84, splitType: "custom" }), [alex, maya]);
+  const id = expense._id;
+  const paid = reduce(state([expense]), { type: "SET_ROW_PAYER", id, payerId: maya.id });
+  const edited = reduce(paid, {
+    type: "SET_ROW_CUSTOM_SHARES", id, friendId: alex.id, shares: 2,
+  });
+  const shares = computeSplitShares(edited.rows[0], 2);
+  assert.equal(expensePath(shares), "/api/splitsmart/expenses");
+  const body = toExpenseBody({ ...expense, categoryId: 1 }, shares, "me");
+  assert.equal(body.splitType, "exact");
+  assert.equal(body.costMinor, 8400);
+  assert.deepEqual(body.participants, [
+    { userId: "me", paidMinor: 0, input: 2100 },
+    { userId: "alex", paidMinor: 0, input: 4200 },
+    { userId: "maya", paidMinor: 8400, input: 2100 },
+  ]);
+});
+
+test("equal and fractional splits balance to the last unit for JPY, USD and KWD", () => {
+  for (const [amount, decimals, cost] of [[101, 0, 101], [10.01, 2, 1001], [1.005, 3, 1005]]) {
+    for (const splitType of ["i_paid_50_50", "they_paid_50_50", "they_owe_me_all", "i_owe_them_all", "custom"]) {
+      const expense = withSplitFriends(row({ amount, splitType, myShares: 0.5 }), [alex, maya]);
+      const shares = computeSplitShares(expense, decimals);
+      const { participants } = toExpenseBody(expense, shares, "me");
+      for (const key of ["paidMinor", "input"]) {
+        assert.ok(participants.every((p) => Number.isInteger(p[key]) && p[key] >= 0));
+        assert.equal(participants.reduce((n, p) => n + p[key], 0), cost);
+      }
+      if (splitType === "they_owe_me_all") assert.equal(shares.meOwedMinor, 0);
+      if (splitType === "i_owe_them_all") assert.equal(shares.meOwedMinor, cost);
+      if (splitType === "custom") assert.equal(shares.meOwedMinor, Math.round(cost / 5));
+      if (splitType.endsWith("50_50")) {
+        const amounts = participants.map((p) => p.input);
+        assert.ok(Math.max(...amounts) - Math.min(...amounts) <= 1);
+      }
+    }
+  }
+});
+
+test("a single friend keeps the old endpoint and odd-unit rounding", () => {
+  const expense = row({ friendId: "alex", friendDisplay: "Alex", amount: 101 });
+  const equal = computeSplitShares(expense, 0);
+  assert.equal(expensePath(equal), "/api/splitsmart/friends/alex/expenses");
+  assert.equal(equal.meOwedMinor, 50);
+  assert.equal(equal.friends[0].owedMinor, 51);
+  const custom = computeSplitShares({ ...expense, splitType: "custom", customPayer: "them" }, 0);
+  assert.equal(custom.meOwedMinor, 51);
+  assert.equal(custom.friends[0].owedMinor, 50);
+  assert.equal(custom.friends[0].paidMinor, 101);
+});
+
+test("shares and payer follow friend IDs across reordering, removal, reload, CSV edits and undo", () => {
+  const original = row({
+    splitsmartEnabled: true, friendId: "alex", friendDisplay: "Alex",
+    splitType: "custom", customPayer: "them", theirShares: 2,
+    additionalFriends: [{ ...maya, shares: 3 }], friendPayerId: "maya",
+  });
+  const edited = parseCsvToCombinedRows(combinedRowsToCsv([original], true), [], [], [], [original]);
+  assert.deepEqual(edited.rows, [original]);
+  const reordered = withSplitFriends(original, [maya, alex]);
+  assert.deepEqual(splitFriends(reordered).map((f) => f.shares), [3, 2]);
+  assert.equal(splitPayer(reordered), "maya");
+  const removed = reduce(state([original]), { type: "SET_ROW_FRIENDS", id: original._id, friends: [alex] });
+  assert.equal(splitPayer(removed.rows[0]), "alex");
+  assert.equal(splitFriends(removed.rows[0]).length, 1);
+  const undone = reduce(roundTrip(removed), { type: "UNDO" });
+  assert.deepEqual(undone.rows, [original]);
+  assert.equal(splitFriends(reduce(undone, { type: "REDO" }).rows[0]).length, 1);
+});
+
+test("bulk changes only selected expenses and autofill copies all friends with fresh weights", () => {
+  const first = row({ splitsmartEnabled: true, splitType: "custom" });
+  const second = row();
+  const bulk = reduce({ ...state([first, second]), selectedIds: new Set([first._id]) }, {
+    type: "BULK_SET_FRIENDS", friends: [alex, maya],
+  });
+  assert.equal(bulk.rows[1], second);
+  const adjusted = reduce(bulk, {
+    type: "SET_ROW_CUSTOM_SHARES", id: first._id, friendId: maya.id, shares: 4,
+  });
+  const enabled = reduce(state(adjusted.rows), { type: "TOGGLE_SPLITSMART", id: second._id });
+  assert.deepEqual(splitFriends(enabled.rows[1]), [{ ...alex, shares: 1 }, { ...maya, shares: 1 }]);
+  assert.equal(splitFriends(enabled.rows[0])[1].shares, 4);
+});
+
+test("missing or repeated friends, stale payers and all-zero shares block submission", () => {
+  const expense = row({ splitType: "custom", myShares: 0 });
+  assert.equal(validSplit(expense), false);
+  assert.equal(validSplit(withSplitFriends(expense, [alex, alex])), false);
+  const shared = withSplitFriends(expense, [alex, maya]);
+  assert.equal(validSplit({ ...shared, customPayer: "them", friendPayerId: "gone" }), false);
+  const zero = { ...shared, theirShares: 0, additionalFriends: [{ ...maya, shares: 0 }] };
+  assert.equal(validSplit(zero), false);
+  assert.equal(validSplit({ ...zero, theirShares: 1 }), true);
+  assert.equal(validSplit({ ...zero, theirShares: -1, myShares: 2 }), false);
 });

@@ -11,12 +11,10 @@ import {
 import UndoIcon from "@mui/icons-material/Undo";
 import RedoIcon from "@mui/icons-material/Redo";
 import { useMemo, useState } from "react";
+import { BulkSplitControls } from "../splitsmartBulkAdd/SplitEditor";
 import { ToshlCategory, ToshlTag } from "../../hooks/useAccounts";
 import { friendName, SplitSmartFriend } from "../../splitsmartApi";
-import {
-  SsCategory,
-  SplitType,
-} from "../splitsmartBulkAdd/splitsmartBulkAddTypes";
+import type { SsCategory } from "../splitsmartBulkAdd/splitsmartBulkAddTypes";
 import type { CombinedAddAction } from "./combinedAddReducer";
 import { CombinedRow, combinedRowsToCsv } from "./combinedAddTypes";
 import { formatNumber } from "../../formatNumber";
@@ -33,13 +31,6 @@ interface CombinedActionToolbarProps {
   friends: SplitSmartFriend[];
   dispatch: React.Dispatch<CombinedAddAction>;
 }
-
-const SPLIT_OPTIONS: { value: SplitType; label: string }[] = [
-  { value: "i_paid_50_50", label: "I paid, 50:50 split" },
-  { value: "they_paid_50_50", label: "They paid, 50:50 split" },
-  { value: "they_owe_me_all", label: "Other party owes me everything" },
-  { value: "i_owe_them_all", label: "I owe other party everything" },
-];
 
 export function CombinedActionToolbar({
   canUndo,
@@ -288,53 +279,16 @@ export function CombinedActionToolbar({
           >
             Disable for selected
           </Button>
-          <Autocomplete
-            size="small"
+          <BulkSplitControls
             options={friendOptions}
-            getOptionLabel={(o) => o.label}
-            sx={{ minWidth: 180 }}
             disabled={noneSelected}
-            onChange={(_, value) => {
-              if (value) {
-                dispatch({
-                  type: "BULK_SET_FRIEND",
-                  friendId: value.id,
-                  friendDisplay: value.label,
-                });
-              }
-            }}
-            renderInput={(params) => (
-              <TextField {...params} label="Set Friend" />
-            )}
+            dispatch={dispatch}
           />
-          <TextField
-            select
-            size="small"
-            label="Set Split"
-            sx={{ minWidth: 200 }}
-            disabled={noneSelected}
-            defaultValue=""
-            onChange={(e) => {
-              const val = e.target.value as SplitType;
-              if (val) {
-                dispatch({ type: "BULK_SET_SPLIT_TYPE", splitType: val });
-              }
-            }}
-          >
-            <MenuItem value="" disabled>
-              — pick split —
-            </MenuItem>
-            {SPLIT_OPTIONS.map((opt) => (
-              <MenuItem key={opt.value} value={opt.value}>
-                {opt.label}
-              </MenuItem>
-            ))}
-          </TextField>
           <Autocomplete
             size="small"
             options={ssCategoryOptions}
             getOptionLabel={(o) => o.label}
-            sx={{ minWidth: 200 }}
+            sx={{ minWidth: 180 }}
             disabled={noneSelected}
             onChange={(_, value) => {
               if (value) {
@@ -346,7 +300,7 @@ export function CombinedActionToolbar({
               }
             }}
             renderInput={(params) => (
-              <TextField {...params} label="Set SplitSmart category" />
+              <TextField {...params} label="Set category" />
             )}
           />
         </Stack>

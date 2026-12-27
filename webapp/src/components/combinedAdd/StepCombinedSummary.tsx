@@ -14,12 +14,14 @@ import {
   Typography,
 } from "@mui/material";
 import { useCallback, useMemo, useState } from "react";
-import type { CombinedAddAction } from "./combinedAddReducer";
-import { CombinedAddState, CombinedRow } from "./combinedAddTypes";
 import {
   computeSplitShares,
+  expensePath,
   toExpenseBody,
-} from "../splitsmartBulkAdd/splitsmartBulkAddTypes";
+  validSplit,
+} from "../splitsmartBulkAdd/split";
+import type { CombinedAddAction } from "./combinedAddReducer";
+import { CombinedAddState, CombinedRow } from "./combinedAddTypes";
 import { useUserAccounts } from "../../hooks/useAccounts";
 import {
   decimalsFor,
@@ -79,7 +81,7 @@ export function StepCombinedSummary({
         duplicateCheckedIds.has(r._id) &&
         r.toshlCategoryId !== null &&
         (!r.splitsmartEnabled ||
-          (r.friendId !== null && r.ssCategoryId !== null)),
+          (validSplit(r) && r.ssCategoryId !== null)),
     );
   }, [rows, selectedIds, duplicateCheckedIds]);
 
@@ -191,7 +193,7 @@ export function StepCombinedSummary({
     for (let i = 0; i < rowsToSubmit.length; i++) {
       const row = rowsToSubmit[i];
 
-      if (row.splitsmartEnabled && row.friendId) {
+      if (row.splitsmartEnabled) {
         // 1. Create the SplitSmart expense first to obtain its id.
         const decimals = decimalsFor(row.currency, currencyDecimals);
         const shares = computeSplitShares(row, decimals);
@@ -204,7 +206,7 @@ export function StepCombinedSummary({
         let expenseId: string | null = null;
         try {
           const res = await fetch(
-            `/api/splitsmart/friends/${row.friendId}/expenses`,
+            expensePath(shares),
             {
               method: "POST",
               headers: {
@@ -248,7 +250,7 @@ export function StepCombinedSummary({
           ];
           const ok = await createToshlEntry(row, myShare, tagIds, {
             expense_id: expenseId,
-            friends: [row.friendDisplay],
+            friends: shares.friends.map((f) => f.label),
           });
           if (ok) toshlCreated++;
           else failed++;
@@ -354,11 +356,18 @@ export function StepCombinedSummary({
                   <TableCell>{row.toshlCategoryDisplay}</TableCell>
                   <TableCell>
                     {row.splitsmartEnabled ? (
-                      <Chip
-                        size="small"
-                        color="primary"
-                        label={`SplitSmart · ${row.friendDisplay}`}
-                      />
+                      <Stack spacing={0.5} alignItems="flex-start">
+                        <Chip
+                          size="small"
+                          color="primary"
+                          label={`SplitSmart · Paid by ${shares.friends.find((f) => f.paidMinor)?.label ?? "you"}`}
+                        />
+                        {shares.friends.map((f) => (
+                          <span key={f.id}>
+                            {f.label} · {formatMinorAmount(f.owedMinor, decimals)} {row.currency}
+                          </span>
+                        ))}
+                      </Stack>
                     ) : (
                       <Chip size="small" label="Toshl only" />
                     )}

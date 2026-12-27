@@ -74,19 +74,9 @@ function toBulkRow(r: CombinedRow): BulkExpenseRow {
 
 function toSsRow(r: CombinedRow): SsBulkExpenseRow {
   return {
-    _id: r._id,
-    date: r.date,
-    description: r.description,
-    amount: r.amount,
-    currency: r.currency,
+    ...r,
     categoryId: r.ssCategoryId,
     categoryDisplay: r.ssCategoryDisplay,
-    friendId: r.friendId,
-    friendDisplay: r.friendDisplay,
-    splitType: r.splitType,
-    customPayer: r.customPayer,
-    myShares: r.myShares,
-    theirShares: r.theirShares,
   };
 }
 

@@ -48,9 +48,9 @@ export function StepSsCsvInput({
 
   return (
     <Stack spacing={2}>
-      <Alert severity="warning">
-        <strong>Limitation:</strong> each expense can only involve one other
-        friend. For more complex splits, use the SplitSmart webapp.
+      <Alert severity="info">
+        In Review &amp; Edit, choose one or more friends for each expense.
+        Split equally or use Custom shares to adjust each person’s portion.
       </Alert>
 
       <Alert severity="info">

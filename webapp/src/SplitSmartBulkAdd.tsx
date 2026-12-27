@@ -1,5 +1,6 @@
 import Typography from "@mui/material/Typography";
 import { useEffect, useReducer, useState } from "react";
+import { editSplits, type SplitEdit } from "./components/splitsmartBulkAdd/split";
 import { useNavigate } from "react-router-dom";
 import {
   Box,
@@ -19,7 +20,6 @@ import {
   SsBulkAddState,
   SsBulkAddStep,
   SsBulkExpenseRow,
-  SplitType,
   SsCategory,
   flattenCategories,
 } from "./components/splitsmartBulkAdd/splitsmartBulkAddTypes";
@@ -46,35 +46,12 @@ export type SsBulkAddAction =
       categoryId: number | null;
       categoryDisplay: string;
     }
-  | {
-      type: "SS_SET_ROW_FRIEND";
-      id: string;
-      friendId: string | null;
-      friendDisplay: string;
-    }
-  | { type: "SS_SET_ROW_SPLIT_TYPE"; id: string; splitType: SplitType }
-  | {
-      type: "SS_SET_ROW_CUSTOM_PAYER";
-      id: string;
-      customPayer: "me" | "them";
-    }
-  | {
-      type: "SS_SET_ROW_CUSTOM_SHARES";
-      id: string;
-      myShares: number;
-      theirShares: number;
-    }
+  | SplitEdit
   | {
       type: "SS_BULK_SET_CATEGORY";
       categoryId: number;
       categoryDisplay: string;
     }
-  | {
-      type: "SS_BULK_SET_FRIEND";
-      friendId: string;
-      friendDisplay: string;
-    }
-  | { type: "SS_BULK_SET_SPLIT_TYPE"; splitType: SplitType }
   | { type: "SS_TOGGLE_DUPLICATE_CHECKED"; id: string }
   | { type: "SS_SELECT_ALL_DUPLICATES" }
   | { type: "SS_DESELECT_ALL_DUPLICATES" }
@@ -178,43 +155,15 @@ function reducer(state: SsBulkAddState, action: SsBulkAddAction): SsBulkAddState
         })),
       };
 
-    case "SS_SET_ROW_FRIEND":
-      return {
-        ...state,
-        rows: updateRow(state.rows, action.id, (r) => ({
-          ...r,
-          friendId: action.friendId,
-          friendDisplay: action.friendDisplay,
-        })),
-      };
-
-    case "SS_SET_ROW_SPLIT_TYPE":
-      return {
-        ...state,
-        rows: updateRow(state.rows, action.id, (r) => ({
-          ...r,
-          splitType: action.splitType,
-        })),
-      };
-
-    case "SS_SET_ROW_CUSTOM_PAYER":
-      return {
-        ...state,
-        rows: updateRow(state.rows, action.id, (r) => ({
-          ...r,
-          customPayer: action.customPayer,
-        })),
-      };
-
-    case "SS_SET_ROW_CUSTOM_SHARES":
-      return {
-        ...state,
-        rows: updateRow(state.rows, action.id, (r) => ({
-          ...r,
-          myShares: action.myShares,
-          theirShares: action.theirShares,
-        })),
-      };
+    case "SET_ROW_FRIENDS":
+    case "SET_ROW_SPLIT_TYPE":
+    case "SET_ROW_PAYER":
+    case "SET_ROW_CUSTOM_SHARES":
+    case "BULK_SET_FRIENDS":
+    case "BULK_SET_SPLIT_TYPE": {
+      const rows = editSplits(state.rows, state.selectedIds, action);
+      return rows === state.rows ? state : { ...state, rows };
+    }
 
     case "SS_BULK_SET_CATEGORY":
       return {
@@ -223,24 +172,6 @@ function reducer(state: SsBulkAddState, action: SsBulkAddAction): SsBulkAddState
           state.selectedIds.has(r._id)
             ? { ...r, categoryId: action.categoryId, categoryDisplay: action.categoryDisplay }
             : r
-        ),
-      };
-
-    case "SS_BULK_SET_FRIEND":
-      return {
-        ...state,
-        rows: state.rows.map((r) =>
-          state.selectedIds.has(r._id)
-            ? { ...r, friendId: action.friendId, friendDisplay: action.friendDisplay }
-            : r
-        ),
-      };
-
-    case "SS_BULK_SET_SPLIT_TYPE":
-      return {
-        ...state,
-        rows: state.rows.map((r) =>
-          state.selectedIds.has(r._id) ? { ...r, splitType: action.splitType } : r
         ),
       };
 

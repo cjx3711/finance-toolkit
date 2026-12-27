@@ -4,7 +4,6 @@ import {
   Button,
   Checkbox,
   IconButton,
-  MenuItem,
   Stack,
   Table,
   TableBody,
@@ -17,11 +16,15 @@ import {
 } from "@mui/material";
 import EditIcon from "@mui/icons-material/Edit";
 import { useMemo, useState } from "react";
+import { formatAmount } from "../../currencyMinor";
+import { useUserAccounts } from "../../hooks/useAccounts";
+import { SplitEditor } from "./SplitEditor";
+import { validSplit } from "./split";
 import { formatTotalUSD, convertToUSD } from "../bulkAdd/currencyUtils";
 import { useReviewRates } from "../bulkAdd/useReviewRates";
 import { friendName, SplitSmartFriend } from "../../splitsmartApi";
 import { SsBulkAddAction } from "../../SplitSmartBulkAdd";
-import { SsBulkExpenseRow, SsCategory, SplitType } from "./splitsmartBulkAddTypes";
+import { SsBulkExpenseRow, SsCategory } from "./splitsmartBulkAddTypes";
 import { EditDescriptionModal } from "../bulkAdd/EditDescriptionModal";
 import { EditAmountModal } from "../bulkAdd/EditAmountModal";
 import { SsBulkActionToolbar } from "./SsBulkActionToolbar";
@@ -35,14 +38,6 @@ interface StepSsReviewProps {
   dispatch: React.Dispatch<SsBulkAddAction>;
 }
 
-const SPLIT_OPTIONS: { value: SplitType; label: string }[] = [
-  { value: "i_paid_50_50", label: "I paid, 50:50 split" },
-  { value: "they_paid_50_50", label: "They paid, 50:50 split" },
-  { value: "they_owe_me_all", label: "Other party owes me everything" },
-  { value: "i_owe_them_all", label: "I owe other party everything" },
-  { value: "custom", label: "Custom" },
-];
-
 export function StepSsReview({
   rows,
   selectedIds,
@@ -50,6 +45,7 @@ export function StepSsReview({
   friends,
   dispatch,
 }: StepSsReviewProps) {
+  const { currencyDecimals } = useUserAccounts();
   const [editDescriptionRow, setEditDescriptionRow] =
     useState<SsBulkExpenseRow | null>(null);
   const [editAmountRow, setEditAmountRow] =
@@ -97,7 +93,7 @@ export function StepSsReview({
   const hasUnassigned = useMemo(() => {
     return Array.from(selectedIds).some((id) => {
       const row = rows.find((r) => r._id === id);
-      return !row || row.categoryId === null || row.friendId === null;
+      return !row || row.categoryId === null || !validSplit(row);
     });
   }, [selectedIds, rows]);
 
@@ -121,7 +117,7 @@ export function StepSsReview({
             const usd = curr !== "USD" && ratesToUSD ? convertToUSD(amt, curr, ratesToUSD) : null;
             return (
               <Typography key={curr} variant="body2">
-                {curr}: {formatNumber(amt, 2)}
+                {curr}: {formatAmount(amt, curr, currencyDecimals)}
                 {usd !== null && (
                   <Typography component="span" variant="body2" color="text.secondary">
                     {" "}(~${formatNumber(usd, 2)} USD)
@@ -160,8 +156,7 @@ export function StepSsReview({
               <TableCell>Description</TableCell>
               <TableCell align="right">Amount</TableCell>
               <TableCell sx={{ minWidth: 180 }}>Category</TableCell>
-              <TableCell sx={{ minWidth: 160 }}>Friend</TableCell>
-              <TableCell sx={{ minWidth: 200 }}>Split</TableCell>
+              <TableCell sx={{ minWidth: 360 }}>Friends and split</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
@@ -197,7 +192,7 @@ export function StepSsReview({
                     spacing={0.5}
                     justifyContent="flex-end">
                     <Typography variant="body2">
-                      {formatNumber(row.amount, 2)} {row.currency}
+                      {formatAmount(row.amount, row.currency, currencyDecimals)} {row.currency}
                     </Typography>
                     <IconButton
                       size="small"
@@ -242,119 +237,12 @@ export function StepSsReview({
                 </TableCell>
 
                 <TableCell>
-                  <Autocomplete
-                    size="small"
+                  <SplitEditor
+                    row={row}
                     options={friendOptions}
-                    getOptionLabel={(o) => o.label}
-                    value={
-                      row.friendId !== null
-                        ? (friendOptions.find((o) => o.id === row.friendId) ??
-                          null)
-                        : null
-                    }
-                    onChange={(_, value) =>
-                      dispatch({
-                        type: "SS_SET_ROW_FRIEND",
-                        id: row._id,
-                        friendId: value?.id ?? null,
-                        friendDisplay: value?.label ?? "",
-                      })
-                    }
-                    sx={{ minWidth: 140 }}
-                    renderInput={(params) => (
-                      <TextField
-                        {...params}
-                        variant="standard"
-                        placeholder="Friend"
-                        error={
-                          selectedIds.has(row._id) && row.friendId === null
-                        }
-                      />
-                    )}
+                    selected={selectedIds.has(row._id)}
+                    dispatch={dispatch}
                   />
-                </TableCell>
-
-                <TableCell>
-                  <Stack spacing={0.5}>
-                    <TextField
-                      select
-                      size="small"
-                      variant="standard"
-                      value={row.splitType}
-                      onChange={(e) =>
-                        dispatch({
-                          type: "SS_SET_ROW_SPLIT_TYPE",
-                          id: row._id,
-                          splitType: e.target.value as SplitType,
-                        })
-                      }
-                      sx={{ minWidth: 190 }}>
-                      {SPLIT_OPTIONS.map((opt) => (
-                        <MenuItem key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </MenuItem>
-                      ))}
-                    </TextField>
-
-                    {row.splitType === "custom" && (
-                      <Stack spacing={0.5}>
-                        <TextField
-                          select
-                          size="small"
-                          variant="standard"
-                          label="Payer"
-                          value={row.customPayer}
-                          onChange={(e) =>
-                            dispatch({
-                              type: "SS_SET_ROW_CUSTOM_PAYER",
-                              id: row._id,
-                              customPayer: e.target.value as "me" | "them",
-                            })
-                          }>
-                          <MenuItem value="me">Me</MenuItem>
-                          <MenuItem value="them">
-                            {row.friendDisplay || "Friend"}
-                          </MenuItem>
-                        </TextField>
-                        <Stack direction="row" spacing={1}>
-                          <TextField
-                            size="small"
-                            variant="standard"
-                            label="My shares"
-                            type="number"
-                            value={row.myShares}
-                            onChange={(e) =>
-                              dispatch({
-                                type: "SS_SET_ROW_CUSTOM_SHARES",
-                                id: row._id,
-                                myShares: Math.max(0, Number(e.target.value)),
-                                theirShares: row.theirShares,
-                              })
-                            }
-                            inputProps={{ min: 0, step: 1 }}
-                            sx={{ width: 80 }}
-                          />
-                          <TextField
-                            size="small"
-                            variant="standard"
-                            label="Their shares"
-                            type="number"
-                            value={row.theirShares}
-                            onChange={(e) =>
-                              dispatch({
-                                type: "SS_SET_ROW_CUSTOM_SHARES",
-                                id: row._id,
-                                myShares: row.myShares,
-                                theirShares: Math.max(0, Number(e.target.value)),
-                              })
-                            }
-                            inputProps={{ min: 0, step: 1 }}
-                            sx={{ width: 80 }}
-                          />
-                        </Stack>
-                      </Stack>
-                    )}
-                  </Stack>
                 </TableCell>
               </TableRow>
             ))}
@@ -381,8 +269,7 @@ export function StepSsReview({
       )}
       {selectedIds.size > 0 && hasUnassigned && (
         <Typography variant="body2" color="error">
-          Please assign a category and friend to all selected expenses before
-          continuing.
+          Each selected expense needs a category, at least one friend and a valid split.
         </Typography>
       )}
 

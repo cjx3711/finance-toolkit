@@ -69,6 +69,17 @@ function isRow(value: unknown): value is CombinedRow {
     ["toshlCategoryId", "friendId"].every(
       (key) => value[key] === null || typeof value[key] === "string",
     ) &&
+    (value.friendPayerId === undefined || typeof value.friendPayerId === "string") &&
+    (value.additionalFriends === undefined ||
+      (Array.isArray(value.additionalFriends) &&
+        value.additionalFriends.every(
+          (f) =>
+            isObject(f) &&
+            typeof f.id === "string" &&
+            typeof f.label === "string" &&
+            typeof f.shares === "number" &&
+            Number.isFinite(f.shares),
+        ))) &&
     (value.ssCategoryId === null || typeof value.ssCategoryId === "number") &&
     typeof value.splitsmartEnabled === "boolean" &&
     ["full", "partial", "none"].includes(String(value.matchStatus)) &&
