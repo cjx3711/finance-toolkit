@@ -8,6 +8,8 @@ import type { ToshlExpense } from "../../hooks/useAccounts";
 import {
   CombinedAddState,
   CombinedAddStep,
+  CombinedBulkEdit,
+  ExpenseBuffer,
   CombinedRow,
   CombinedReviewSnapshot,
   computeMatchStatusFor,
@@ -30,11 +32,19 @@ export type CombinedAddAction =
   | { type: "PARSE_CSV"; rows: CombinedRow[]; errors: string[] }
   | { type: "SET_STEP"; step: CombinedAddStep }
   | { type: "TOGGLE_PROMPT_MODAL" }
-  // Master selection (Toshl inclusion)
+  | { type: "SET_INCLUDED"; ids: string[]; included: boolean }
   | { type: "TOGGLE_SELECT"; id: string }
   | { type: "SELECT_ALL" }
   | { type: "DESELECT_ALL" }
   | { type: "INVERT_SELECTION" }
+  | { type: "APPLY_BULK_EDIT"; changes: CombinedBulkEdit }
+  | {
+      type: "ADD_EXPENSE";
+      row: CombinedRow;
+      afterId: string | null;
+      next: ExpenseBuffer | null;
+    }
+  | { type: "SORT_BY_DATE" }
   // Row edits
   | { type: "APPLY_CSV_EDIT"; rows: CombinedRow[] }
   | { type: "REMOVE_ROW"; id: string }
@@ -50,13 +60,6 @@ export type CombinedAddAction =
     }
   | { type: "SET_ROW_TAGS"; id: string; tags: BulkTagEntry[] }
   | { type: "REMOVE_ROW_TAG"; rowId: string; tagIndex: number }
-  // Toshl bulk
-  | {
-      type: "BULK_SET_TOSHL_CATEGORY";
-      categoryId: string;
-      categoryDisplay: string;
-    }
-  | { type: "BULK_ADD_TAGS"; tags: BulkTagEntry[] }
   // SplitSmart per-row
   | { type: "TOGGLE_SPLITSMART"; id: string }
   | {
@@ -65,14 +68,7 @@ export type CombinedAddAction =
       categoryId: number | null;
       categoryDisplay: string;
     }
-  | SplitEdit
-  // SplitSmart bulk
-  | { type: "BULK_SET_SPLITSMART"; enabled: boolean }
-  | {
-      type: "BULK_SET_SS_CATEGORY";
-      categoryId: number;
-      categoryDisplay: string;
-    }
+  | Extract<SplitEdit, { id: string }>
   // Duplicate check
   | { type: "TOGGLE_DUPLICATE_CHECKED"; id: string }
   | { type: "SELECT_ALL_DUPLICATES" }
@@ -90,10 +86,11 @@ export const initialState: CombinedAddState = {
   redoStack: [],
   editorBuffer: null,
   submission: null,
-  activeStep: 0,
+  activeStep: 1,
   csvText: "",
   rows: [],
   selectedIds: new Set(),
+  bulkIds: new Set(),
   promptModalOpen: false,
   parseErrors: [],
   duplicateCheckedIds: new Set(),
@@ -109,19 +106,6 @@ function updateRow(
   updater: (row: CombinedRow) => CombinedRow,
 ): CombinedRow[] {
   return rows.map((r) => (r._id === id ? updater(r) : r));
-}
-
-// Invariant: a row cannot be marked for SplitSmart unless it is also selected
-// for Toshl. Strip splitsmartEnabled from any row not in selectedIds.
-function enforceSelectionInvariant(
-  rows: CombinedRow[],
-  selectedIds: Set<string>,
-): CombinedRow[] {
-  return rows.map((r) =>
-    !selectedIds.has(r._id) && r.splitsmartEnabled
-      ? { ...r, splitsmartEnabled: false }
-      : r,
-  );
 }
 
 function enableSplitSmart(rows: CombinedRow[], row: CombinedRow): CombinedRow {
@@ -149,36 +133,46 @@ function reduceCombinedAddState(
       return { ...state, editorBuffer: action.buffer };
     case "SET_SUBMISSION":
       return { ...state, submission: action.submission, activeStep: 3 };
+    case "SORT_BY_DATE":
+      return { ...state, rows: sortCombinedRows(state.rows) };
     case "IMPORT_ROWS": {
-      const rows =
-        action.mode === "add" ? [...state.rows, ...action.rows] : action.rows;
+      const append = action.mode === "add";
       return {
         ...initialState,
-        rows: sortCombinedRows(rows),
-        activeStep: 1,
-        selectedIds: new Set(
-          action.mode === "add"
-            ? [...state.selectedIds, ...action.rows.map((r) => r._id)]
-            : action.rows.map((r) => r._id),
-        ),
+        rows: append ? [...state.rows, ...action.rows] : action.rows,
+        selectedIds: new Set([
+          ...(append ? state.selectedIds : []),
+          ...action.rows.map((r) => r._id),
+        ]),
       };
     }
-    case "SELECT_MATCHING": {
-      const selectedIds = new Set(
-        action.mode === "add"
-          ? [...state.selectedIds, ...action.ids]
-          : action.ids,
-      );
+    case "ADD_EXPENSE": {
+      const { row, afterId, next } = action;
+      const index =
+        afterId === null
+          ? state.rows.length
+          : state.rows.findIndex((r) => r._id === afterId) + 1;
+      if (afterId !== null && !index) return state;
+      if (state.rows.some((r) => r._id === row._id)) return state;
+      return {
+        ...initialState,
+        rows: [...state.rows.slice(0, index), row, ...state.rows.slice(index)],
+        csvText: state.csvText,
+        editorBuffer: next,
+        selectedIds: new Set([...state.selectedIds, row._id]),
+      };
+    }
+    case "SELECT_MATCHING":
       return {
         ...state,
-        selectedIds,
-        rows: enforceSelectionInvariant(state.rows, selectedIds),
-        duplicateCheckComplete: false,
-        duplicateCheckedIds: new Set(),
+        bulkIds: new Set(
+          action.mode === "add"
+            ? [...state.bulkIds, ...action.ids]
+            : action.ids,
+        ),
       };
-    }
     case "SET_CSV_TEXT":
-      return { ...state, csvText: action.text };
+      return { ...state, csvText: action.text, parseErrors: [] };
 
     case "PARSE_CSV":
       return {
@@ -198,8 +192,10 @@ function reduceCombinedAddState(
       return {
         ...state,
         activeStep: action.step,
+        bulkIds: action.step < 2 ? state.bulkIds : new Set(),
         ...(action.step < 2
           ? {
+              isLoadingDuplicates: false,
               duplicateCheckComplete: false,
               duplicateCheckedIds: new Set<string>(),
             }
@@ -210,41 +206,36 @@ function reduceCombinedAddState(
       return { ...state, promptModalOpen: !state.promptModalOpen };
 
     case "TOGGLE_SELECT": {
-      const next = new Set(state.selectedIds);
-      if (next.has(action.id)) next.delete(action.id);
-      else next.add(action.id);
-      return {
-        ...state,
-        selectedIds: next,
-        rows: enforceSelectionInvariant(state.rows, next),
-      };
+      const bulkIds = new Set(state.bulkIds);
+      if (bulkIds.has(action.id)) bulkIds.delete(action.id);
+      else bulkIds.add(action.id);
+      return { ...state, bulkIds };
     }
-
     case "SELECT_ALL":
+      return { ...state, bulkIds: new Set(state.rows.map((r) => r._id)) };
+    case "DESELECT_ALL":
+      return { ...state, bulkIds: new Set() };
+    case "INVERT_SELECTION":
       return {
         ...state,
-        selectedIds: new Set(state.rows.map((r) => r._id)),
+        bulkIds: new Set(
+          state.rows.filter((r) => !state.bulkIds.has(r._id)).map((r) => r._id),
+        ),
       };
-
-    case "DESELECT_ALL": {
-      const next = new Set<string>();
+    case "SET_INCLUDED": {
+      const selectedIds = new Set(state.selectedIds);
+      for (const id of action.ids) {
+        if (action.included) selectedIds.add(id);
+        else selectedIds.delete(id);
+      }
       return {
         ...state,
-        selectedIds: next,
-        rows: enforceSelectionInvariant(state.rows, next),
-      };
-    }
-
-    case "INVERT_SELECTION": {
-      const inverted = new Set(
-        state.rows
-          .filter((r) => !state.selectedIds.has(r._id))
-          .map((r) => r._id),
-      );
-      return {
-        ...state,
-        selectedIds: inverted,
-        rows: enforceSelectionInvariant(state.rows, inverted),
+        selectedIds,
+        rows: state.rows.map((row) =>
+          !selectedIds.has(row._id) && row.splitsmartEnabled
+            ? { ...row, splitsmartEnabled: false }
+            : row,
+        ),
       };
     }
 
@@ -253,11 +244,14 @@ function reduceCombinedAddState(
       const rows =
         action.type === "REMOVE_ROW"
           ? state.rows.filter((row) => row._id !== action.id)
-          : sortCombinedRows(action.rows);
+          : action.rows;
       const previousIds = new Set(state.rows.map((row) => row._id));
       return {
         ...state,
         rows,
+        bulkIds: new Set(
+          rows.filter((r) => state.bulkIds.has(r._id)).map((r) => r._id),
+        ),
         selectedIds: new Set(
           rows
             .filter(
@@ -284,9 +278,10 @@ function reduceCombinedAddState(
 
       return {
         ...state,
-        rows: sortCombinedRows(
-          updateRow(state.rows, action.id, (r) => ({ ...r, date: action.date })),
-        ),
+        rows: updateRow(state.rows, action.id, (r) => ({
+          ...r,
+          date: action.date,
+        })),
         editorBuffer: null,
         duplicateCheckedIds: new Set(),
         toshlDuplicateMatches: new Map(),
@@ -350,36 +345,46 @@ function reduceCombinedAddState(
         }),
       };
 
-    case "BULK_SET_TOSHL_CATEGORY":
-      return {
-        ...state,
-        rows: state.rows.map((r) => {
-          if (!state.selectedIds.has(r._id)) return r;
-          const updated = {
-            ...r,
-            toshlCategoryId: action.categoryId,
-            toshlCategoryDisplay: action.categoryDisplay,
-          };
-          updated.matchStatus = computeMatchStatusFor(updated);
-          return updated;
-        }),
-      };
-
-    case "BULK_ADD_TAGS":
-      return {
-        ...state,
-        rows: state.rows.map((r) => {
-          if (!state.selectedIds.has(r._id)) return r;
-          const existingIds = new Set(r.tags.map((t) => t.toshlId));
-          const newTags = action.tags.filter(
-            (t) => !existingIds.has(t.toshlId),
-          );
-          const tags = [...r.tags, ...newTags];
-          const updated = { ...r, tags };
-          updated.matchStatus = computeMatchStatusFor(updated);
-          return updated;
-        }),
-      };
+    case "APPLY_BULK_EDIT": {
+      const {
+        category,
+        tags,
+        splitsmartEnabled,
+        ssCategory,
+        friends,
+        splitType,
+      } = action.changes;
+      const rows = state.rows.map((row) => {
+        if (!state.bulkIds.has(row._id)) return row;
+        let updated = { ...row };
+        if (category) {
+          updated.toshlCategoryId = category.id;
+          updated.toshlCategoryDisplay = category.label;
+        }
+        if (tags) {
+          const existing = new Set(row.tags.map((tag) => tag.toshlId));
+          updated.tags = [
+            ...row.tags,
+            ...tags.filter((tag) => !existing.has(tag.toshlId)),
+          ];
+        }
+        updated.matchStatus = computeMatchStatusFor(updated);
+        if (ssCategory) {
+          updated.ssCategoryId = ssCategory.id;
+          updated.ssCategoryDisplay = ssCategory.label;
+        }
+        if (friends) updated = withSplitFriends(updated, friends);
+        if (splitType) updated.splitType = splitType;
+        if (splitsmartEnabled !== undefined) {
+          updated =
+            splitsmartEnabled && state.selectedIds.has(row._id)
+              ? enableSplitSmart(state.rows, updated)
+              : { ...updated, splitsmartEnabled: false };
+        }
+        return updated;
+      });
+      return { ...state, rows, bulkIds: new Set() };
+    }
 
     case "TOGGLE_SPLITSMART":
       return {
@@ -406,38 +411,10 @@ function reduceCombinedAddState(
     case "SET_ROW_FRIENDS":
     case "SET_ROW_SPLIT_TYPE":
     case "SET_ROW_PAYER":
-    case "SET_ROW_CUSTOM_SHARES":
-    case "BULK_SET_FRIENDS":
-    case "BULK_SET_SPLIT_TYPE": {
-      const rows = editSplits(state.rows, state.selectedIds, action);
+    case "SET_ROW_CUSTOM_SHARES": {
+      const rows = editSplits(state.rows, state.bulkIds, action);
       return rows === state.rows ? state : { ...state, rows };
     }
-
-    case "BULK_SET_SPLITSMART":
-      return {
-        ...state,
-        rows: state.rows.map((r) =>
-          state.selectedIds.has(r._id)
-            ? action.enabled
-              ? enableSplitSmart(state.rows, r)
-              : { ...r, splitsmartEnabled: false }
-            : r,
-        ),
-      };
-
-    case "BULK_SET_SS_CATEGORY":
-      return {
-        ...state,
-        rows: state.rows.map((r) =>
-          state.selectedIds.has(r._id)
-            ? {
-                ...r,
-                ssCategoryId: action.categoryId,
-                ssCategoryDisplay: action.categoryDisplay,
-              }
-            : r,
-        ),
-      };
 
     case "TOGGLE_DUPLICATE_CHECKED": {
       const next = new Set(state.duplicateCheckedIds);
@@ -497,6 +474,7 @@ export function combinedAddReducer(
     return {
       ...state,
       rows: previous.rows,
+      bulkIds: new Set(),
       selectedIds: new Set(previous.selectedIds),
       undoStack:
         action.type === "UNDO"

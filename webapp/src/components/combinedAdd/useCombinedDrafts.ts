@@ -87,18 +87,31 @@ export function useCombinedDrafts() {
   const dispatch = useCallback(
     (action: CombinedAddAction) => {
       const previous = current.current;
-      return commit({
+      const selectionOnly =
+        action.type === "TOGGLE_SELECT" ||
+        action.type === "SELECT_ALL" ||
+        action.type === "DESELECT_ALL" ||
+        action.type === "INVERT_SELECTION" ||
+        action.type === "SELECT_MATCHING";
+      const next = {
         ...previous,
         drafts: previous.drafts.map((draft) =>
           draft.id === collection.activeId
             ? {
                 ...draft,
-                updatedAt: new Date().toISOString(),
+                updatedAt: selectionOnly
+                  ? draft.updatedAt
+                  : new Date().toISOString(),
                 state: combinedAddReducer(draft.state, action),
               }
             : draft,
         ),
-      });
+      };
+      if (!selectionOnly) return commit(next);
+      // Checking a box shouldn't serialize the entire collection and undo history.
+      current.current = next;
+      setCollection(next);
+      return true;
     },
     [commit, collection.activeId],
   );
@@ -155,7 +168,22 @@ export function useCombinedDrafts() {
       commit({
         ...previous,
         activeId: draft.id,
-        drafts: [...previous.drafts, draft],
+        drafts: [
+          ...previous.drafts.map((existing) =>
+            existing.id === active.id && !existing.state.submission
+              ? {
+                  ...existing,
+                  state: {
+                    ...existing.state,
+                    activeStep: 1 as const,
+                    csvText: "",
+                    parseErrors: [],
+                  },
+                }
+              : existing,
+          ),
+          draft,
+        ],
       });
     }
   };

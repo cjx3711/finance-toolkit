@@ -11,6 +11,7 @@ import { decimalsFor, formatMinorAmount } from "../../currencyMinor";
 import { useUserAccounts } from "../../hooks/useAccounts";
 import {
   computeSplitShares,
+  presets,
   FriendOption,
   SplitEdit,
   splitFriends,
@@ -19,13 +20,6 @@ import {
   SplitType,
   validSplit,
 } from "./split";
-
-const presets: { value: SplitType; label: string }[] = [
-  { value: "i_paid_50_50", label: "Equal · I paid" },
-  { value: "they_paid_50_50", label: "Equal · friend paid" },
-  { value: "they_owe_me_all", label: "Friends owe me all" },
-  { value: "i_owe_them_all", label: "I owe it all" },
-];
 
 interface FriendPickerProps {
   options: FriendOption[];
@@ -36,7 +30,7 @@ interface FriendPickerProps {
   error?: boolean;
 }
 
-function FriendPicker({
+export function FriendPicker({
   options,
   value,
   onChange,
@@ -143,7 +137,7 @@ interface SplitEditorProps {
   row: SplitSettings & { _id: string; amount: number; currency: string };
   options: FriendOption[];
   selected: boolean;
-  dispatch: Dispatch<SplitEdit>;
+  dispatch: Dispatch<Extract<SplitEdit, { id: string }>>;
   children?: ReactNode;
 }
 

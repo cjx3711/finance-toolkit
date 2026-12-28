@@ -141,9 +141,8 @@ function Home() {
                 <Typography variant="h6">Add to Toshl + SplitSmart</Typography>
               </Stack>
               <Typography variant="body2" color="text.secondary">
-                Paste one CSV, mark which expenses are shared, and add them to
-                Toshl and SplitSmart in a single pass — shared rows create the
-                SplitSmart expense and a matching Toshl entry for your share.
+                Add one expense or import a batch. Share bills on SplitSmart
+                and record just your share in Toshl.
               </Typography>
             </CardContent>
             <CardActions sx={{ px: 2, pb: 2 }}>
@@ -152,7 +151,7 @@ function Home() {
                 size="small"
                 disabled={!accountsReady}
                 onClick={() => navigate("/combined-add")}>
-                Open Tool
+                Add expenses
               </Button>
             </CardActions>
           </Card>

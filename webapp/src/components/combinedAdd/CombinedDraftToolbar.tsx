@@ -1,3 +1,4 @@
+import MoreVertIcon from "@mui/icons-material/MoreVert";
 import { useState } from "react";
 import {
   Alert,
@@ -11,8 +12,8 @@ import {
   Stack,
   TextField,
   Typography,
-  useMediaQuery,
-  useTheme,
+  Menu,
+  IconButton,
 } from "@mui/material";
 import { CombinedDraft, DraftCollection } from "./combinedDrafts";
 import { formatNumber } from "../../formatNumber";
@@ -27,7 +28,6 @@ interface CombinedDraftToolbarProps {
   renameDraft: (name: string) => void;
   deleteDraft: () => void;
   downloadBackup: () => void;
-  onImport: () => void;
 }
 
 export function CombinedDraftToolbar({
@@ -40,17 +40,15 @@ export function CombinedDraftToolbar({
   renameDraft,
   deleteDraft,
   downloadBackup,
-  onImport,
 }: CombinedDraftToolbarProps) {
-  const compact = useMediaQuery(useTheme().breakpoints.down("sm"));
-  const [expanded, setExpanded] = useState(false);
+  const [menu, setMenu] = useState<HTMLElement | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   return (
     <Paper variant="outlined" sx={{ p: 2 }}>
       <Stack spacing={2}>
         <Stack
           direction="row"
-          spacing={2}
+          spacing={1}
           flexWrap="wrap"
           useFlexGap
           alignItems="center"
@@ -64,7 +62,7 @@ export function CombinedDraftToolbar({
             disabled={busy}
             sx={{
               minWidth: 0,
-              width: { xs: "100%", sm: "auto" },
+              flex: "1 1 160px",
               maxWidth: "100%",
               "&& .MuiSelect-select": {
                 whiteSpace: "normal",
@@ -86,43 +84,45 @@ export function CombinedDraftToolbar({
               </MenuItem>
             ))}
           </TextField>
-          {compact && (
-            <Button
-              size="small"
-              aria-expanded={expanded}
-              onClick={() => setExpanded(!expanded)}
+          <TextField
+            size="small"
+            label="Draft name"
+            value={active.name}
+            onChange={(event) => renameDraft(event.target.value)}
+            disabled={busy}
+            sx={{
+              flex: "1 1 160px",
+              minWidth: 0,
+              order: { xs: 1, sm: 0 },
+              flexBasis: { xs: "100%", sm: "160px" },
+            }}
+          />
+          <Button onClick={createDraft} disabled={busy}>
+            New draft
+          </Button>
+          <IconButton
+            aria-label="More draft actions"
+            aria-haspopup="menu"
+            aria-expanded={!!menu}
+            onClick={(e) => setMenu(e.currentTarget)}
+          >
+            <MoreVertIcon />
+          </IconButton>
+          <Menu
+            anchorEl={menu}
+            open={!!menu}
+            onClose={() => setMenu(null)}
+            onClick={() => setMenu(null)}
+          >
+            <MenuItem onClick={downloadBackup}>Download backup</MenuItem>
+            <MenuItem
+              sx={{ color: "error.main" }}
+              onClick={() => setConfirmDelete(true)}
+              disabled={busy}
             >
-              {expanded ? "Hide draft actions" : "Draft actions"}
-            </Button>
-          )}
-          {(!compact || expanded) && (
-            <>
-              <TextField
-                size="small"
-                label="Draft name"
-                value={active.name}
-                onChange={(event) => renameDraft(event.target.value)}
-                disabled={busy}
-              />
-              <Button
-                onClick={onImport}
-                disabled={busy || !!active.state.submission}
-              >
-                Import CSV
-              </Button>
-              <Button onClick={createDraft} disabled={busy}>
-                New draft
-              </Button>
-              <Button onClick={downloadBackup}>Download backup</Button>
-              <Button
-                color="error"
-                onClick={() => setConfirmDelete(true)}
-                disabled={busy}
-              >
-                Delete draft
-              </Button>
-            </>
-          )}
+              Delete draft
+            </MenuItem>
+          </Menu>
         </Stack>
         {saveError ? (
           <Alert severity="error">{saveError}</Alert>

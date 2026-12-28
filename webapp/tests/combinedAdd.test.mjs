@@ -24,6 +24,8 @@ const {
   combinedAddReducer: reduce,
   initialState,
   newDraft,
+  newExpense,
+  expenseBuffer,
   serializeDrafts,
   deserializeDrafts,
   parseCsvToCombinedRows,
@@ -103,7 +105,7 @@ test("an existing friend is retained and later rows never fill earlier rows", ()
     "alice",
   );
 });
-test("unselected rows cannot be enabled and bulk enabling also fills friends", () => {
+test("excluded rows cannot be enabled and bulk enabling also fills friends", () => {
   const first = row({
     friendId: "ling",
     friendDisplay: "Ling",
@@ -119,12 +121,12 @@ test("unselected rows cannot be enabled and bulk enabling also fills friends", (
     false,
   );
   assert.equal(
-    reduce(previous, { type: "BULK_SET_SPLITSMART", enabled: true }).rows[1]
+    reduce(reduce(previous, {type:"SELECT_ALL"}), { type: "APPLY_BULK_EDIT", changes: { splitsmartEnabled: true } }).rows[1]
       .friendId,
     "ling",
   );
 });
-test("select matches replaces or adds to selection and respects destination invariant", () => {
+test("select matches replaces or adds to selection without changing inclusion or sharing", () => {
   const first = row({ splitsmartEnabled: true });
   const second = row();
   const only = reduce(state([first, second]), {
@@ -132,14 +134,16 @@ test("select matches replaces or adds to selection and respects destination inva
     ids: [second._id],
     mode: "only",
   });
-  assert.deepEqual([...only.selectedIds], [second._id]);
-  assert.equal(only.rows[0].splitsmartEnabled, false);
+  assert.deepEqual([...only.bulkIds], [second._id]);
+  assert.deepEqual([...only.selectedIds], [first._id, second._id]);
+  assert.equal(only.rows[0].splitsmartEnabled, true);
   const add = reduce(only, {
     type: "SELECT_MATCHING",
     ids: [first._id],
     mode: "add",
   });
-  assert.equal(add.selectedIds.size, 2);
+  assert.equal(add.bulkIds.size, 2);
+  assert.equal(add.undoStack.length, 0);
 });
 test("reload restores edited rows, custom shares, CSV input and selection", () => {
   const first = row({
@@ -294,7 +298,7 @@ test("non-finite input cannot corrupt the stored draft collection", () => {
   );
 });
 
-test("imports sort by date stably and appending sorts the entire draft", () => {
+test("CSV batches sort stably by date and append after existing expenses", () => {
   const parsed = parseCsvToCombinedRows(
     csv +
       "\n2026-01-01,Earlier,1,USD,Consumables,,\n2026-09-26,Same day,2,USD,Consumables,,",
@@ -318,7 +322,7 @@ test("imports sort by date stably and appending sorts the entire draft", () => {
   );
   assert.deepEqual(
     next.rows.map((r) => r.description),
-    ["Earlier", "MyBasket", "Same day", "MyBasket"],
+    ["MyBasket", "Earlier", "MyBasket", "Same day"],
   );
   assert.equal(next.selectedIds.has(original._id), false);
 });
@@ -365,7 +369,7 @@ test("CSV save keeps exclusions, selects new rows, removes absent rows and clear
     },
     { type: "APPLY_CSV_EDIT", rows: [first, added] },
   );
-  assert.deepEqual(next.rows, [added, first]);
+  assert.deepEqual(next.rows, [first, added]);
   assert.deepEqual([...next.selectedIds], [added._id]);
   assert.equal(next.duplicateCheckComplete, false);
   assert.equal(next.toshlDuplicateMatches.size, 0);
@@ -464,7 +468,7 @@ test("history supports multiple edits, CSV saves and selections; new edits clear
     type: "APPLY_CSV_EDIT",
     rows: [{ ...next.rows[0], amount: 55 }],
   });
-  next = reduce(next, { type: "DESELECT_ALL" });
+  next = reduce(next, { type: "SET_INCLUDED", ids: [original._id], included: false });
   next = reduce(next, { type: "UNDO" });
   assert.equal(next.selectedIds.has(original._id), true);
   next = reduce(next, { type: "UNDO" });
@@ -598,8 +602,8 @@ test("shares and payer follow friend IDs across reordering, removal, reload, CSV
 test("bulk changes only selected expenses and autofill copies all friends with fresh weights", () => {
   const first = row({ splitsmartEnabled: true, splitType: "custom" });
   const second = row();
-  const bulk = reduce({ ...state([first, second]), selectedIds: new Set([first._id]) }, {
-    type: "BULK_SET_FRIENDS", friends: [alex, maya],
+  const bulk = reduce({ ...state([first, second]), bulkIds: new Set([first._id]) }, {
+    type: "APPLY_BULK_EDIT", changes: { friends: [alex, maya] },
   });
   assert.equal(bulk.rows[1], second);
   const adjusted = reduce(bulk, {
@@ -620,4 +624,126 @@ test("missing or repeated friends, stale payers and all-zero shares block submis
   assert.equal(validSplit(zero), false);
   assert.equal(validSplit({ ...zero, theirShares: 1 }), true);
   assert.equal(validSplit({ ...zero, theirShares: -1, myShares: 2 }), false);
+});
+
+test("manual additions append, stay included and undo without affecting pending CSV", () => {
+  const original = row();
+  const initial = {
+    ...state([original]),
+    csvText: "pending CSV",
+    selectedIds: new Set(),
+    bulkIds: new Set([original._id]),
+    duplicateCheckComplete: true,
+    duplicateCheckedIds: new Set([original._id]),
+  };
+  const expense = { ...newExpense("2026-02-14"), description: 'Coffee, "cash"', amount: 8 };
+  const next = reduce(initial, { type: "ADD_EXPENSE", row: expense, afterId: null, next:null });
+  assert.equal(next.activeStep, 1);
+  assert.deepEqual(next.rows, [original, expense]);
+  assert.deepEqual([...next.selectedIds], [expense._id]);
+  assert.equal(next.bulkIds.size, 0);
+  assert.equal(next.csvText, initial.csvText);
+  assert.equal(next.duplicateCheckComplete, false);
+  assert.equal(next.duplicateCheckedIds.size, 0);
+  const restored = roundTrip(next);
+  assert.equal(restored.bulkIds.size, 0);
+  assert.deepEqual(restored.selectedIds, next.selectedIds);
+  const undone = reduce(restored, { type: "UNDO" });
+  assert.deepEqual(undone.rows, [original]);
+  assert.equal(undone.selectedIds.size, 0);
+  assert.deepEqual(reduce(undone, { type: "REDO" }).rows, next.rows);
+});
+
+test("add another saves immediately, advances the insertion point and undoes one row at a time", () => {
+  const [first, middle, last] = [row(),row(),row()];
+  const entries = [row({date:"2027-01-01"}),row({date:"2026-01-01"})];
+  const before = {...state([first,middle,last]), bulkIds:new Set([first._id, middle._id]),selectedIds:new Set([last._id])};
+  const next = expenseBuffer(entries[0].date,entries[0].currency,entries[0]._id,true);
+  const action = {type:"ADD_EXPENSE",row:entries[0],afterId:middle._id,next};
+  const once = roundTrip(reduce(before, action));
+  assert.deepEqual(once.rows,[first,middle,entries[0],last]);
+  assert.deepEqual(once.editorBuffer,next);
+  assert.equal(once.editorBuffer.row.description,"");
+  assert.equal(once.editorBuffer.amount,"");
+  assert.equal(once.editorBuffer.row.splitsmartEnabled,false);
+  assert.equal(once.editorBuffer.addAnother,true);
+  assert.notEqual(once.editorBuffer.row._id,entries[0]._id);
+  const added = reduce(once,{type:"ADD_EXPENSE",row:entries[1],afterId:once.editorBuffer.afterId,next:null});
+  assert.equal(added.editorBuffer,null);
+  assert.deepEqual(added.rows, [first,middle,...entries,last]);
+  assert.deepEqual(added.selectedIds, new Set([last._id,...entries.map(r=>r._id)]));
+  assert.equal(added.bulkIds.size,0);
+  assert.deepEqual(roundTrip(added).rows,added.rows);
+  assert.deepEqual(reduce(added,{type:"UNDO"}).rows,once.rows);
+  assert.deepEqual(reduce(once,{type:"UNDO"}).rows,before.rows);
+  const edited = parseCsvToCombinedRows(combinedRowsToCsv(added.rows,true),[],[],[],added.rows);
+  assert.deepEqual(edited.rows,added.rows);
+  const sorted = reduce(added,{type:"SORT_BY_DATE"});
+  assert.deepEqual(sorted.rows,[entries[1],first,middle,last,entries[0]]);
+  assert.deepEqual(reduce(sorted,{type:"UNDO"}).rows,added.rows);
+  const locked = reduce(added, {type:"SET_SUBMISSION", submission: {
+    status:"finished", current:1, total:1, failed:0, toshlCreated:1, ssCreated:1,
+  }});
+  assert.equal(reduce(locked,action),locked);
+});
+
+test("deselect all and cancelling import leave inclusion and sharing untouched", () => {
+  const bill = row({splitsmartEnabled:true, friendId:"alex"});
+  const next = reduce(state([bill]),{type:"SELECT_ALL"});
+  const closed = reduce(reduce(next,{type:"SET_STEP",step:0}),{type:"SET_STEP",step:1});
+  assert.equal(closed.bulkIds.size,1);
+  const cleared = reduce(closed,{type:"DESELECT_ALL"});
+  assert.equal(cleared.bulkIds.size,0);
+  assert.deepEqual(cleared.selectedIds,next.selectedIds);
+  assert.equal(cleared.rows[0],bill);
+  assert.equal(cleared.undoStack.length,0);
+});
+
+test("batch edits affect only checked rows, respect exclusions, and undo in one step", () => {
+  const first = row();
+  const second = row();
+  const third = row({splitsmartEnabled:true, friendId:"maya"});
+  const initial = state([first, second, third]);
+  const selected = reduce(initial, {type:"TOGGLE_SELECT", id:third._id});
+  const inverted = reduce(selected, {type:"INVERT_SELECTION"});
+  const excluded = reduce(inverted, {type:"SET_INCLUDED", ids:[second._id], included:false});
+  assert.deepEqual([...excluded.bulkIds], [first._id, second._id]);
+  const edited = reduce(excluded, {type:"APPLY_BULK_EDIT", changes:{
+    category:{id:"new", label:"Food"}, tags:[...first.tags, {toshlId:"t2", display:"Cash"}],
+    friends:[alex, maya], splitType:"they_paid_50_50", splitsmartEnabled:true,
+    ssCategory:{id:3, label:"Dining"},
+  }});
+  assert.equal(edited.bulkIds.size, 0);
+  assert.equal(edited.rows[0].splitsmartEnabled, true);
+  assert.equal(edited.rows[1].splitsmartEnabled, false);
+  for (const expense of edited.rows.slice(0,2)) {
+    assert.equal(expense.toshlCategoryId, "new");
+    assert.equal(expense.ssCategoryId, 3);
+    assert.equal(expense.tags.length, 2);
+    assert.equal(expense.splitType, "they_paid_50_50");
+    assert.equal(expense.friendId, "alex");
+  }
+  assert.equal(edited.rows[2], third);
+  assert.deepEqual(edited.selectedIds, excluded.selectedIds);
+  const confirmed = reduce(edited, {type:"SELECT_ALL_DUPLICATES"});
+  assert.deepEqual([...confirmed.duplicateCheckedIds], [first._id, third._id]);
+  const undo = reduce(roundTrip(edited), {type:"UNDO"});
+  assert.deepEqual(undo.rows, initial.rows);
+  assert.deepEqual(undo.selectedIds, excluded.selectedIds);
+});
+
+test("closing an unfinished form leaves previous additions intact and reload keeps typed details", () => {
+  const anchor = row();
+  const editorBuffer = expenseBuffer("2026-12-28","USD",anchor._id,true);
+  editorBuffer.row = {...withSplitFriends(editorBuffer.row,[alex,maya]),splitsmartEnabled:true,splitType:"they_paid_50_50",friendPayerId:maya.id};
+  editorBuffer.amount = "12.";
+  const draft = {...state([anchor]),editorBuffer};
+  const restored = roundTrip(draft);
+  assert.deepEqual(restored.editorBuffer,editorBuffer);
+  assert.deepEqual(restored.rows,[anchor]);
+  const closed = reduce(restored,{type:"SET_EDITOR_BUFFER",buffer:null});
+  assert.deepEqual(closed.rows,[anchor]);
+  assert.equal(closed.editorBuffer,null);
+  assert.throws(()=>roundTrip({...draft,editorBuffer:{...editorBuffer, afterId:"missing"}}));
+  assert.throws(()=>roundTrip({...draft,editorBuffer:{...editorBuffer, addAnother:"yes"}}));
 });

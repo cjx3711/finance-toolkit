@@ -22,7 +22,7 @@ import {
   validSplit,
 } from "../splitsmartBulkAdd/split";
 import type { CombinedAddAction } from "./combinedAddReducer";
-import { CombinedAddState, CombinedRow } from "./combinedAddTypes";
+import { CombinedAddState, CombinedRow, combinedRowsToCsv } from "./combinedAddTypes";
 import { useUserAccounts } from "../../hooks/useAccounts";
 import {
   decimalsFor,
@@ -31,15 +31,6 @@ import {
   formatAmount,
 } from "../../currencyMinor";
 import { formatNumber } from "../../formatNumber";
-
-function rowsToCsv(rows: CombinedRow[]): string {
-  const header = "date,description,amount,currency,category,tags,ss_category";
-  const lines = rows.map((r) => {
-    const tags = r.tags.map((t) => t.display).join("|");
-    return `${r.date},${r.description},${r.amount},${r.currency},${r.toshlCategoryDisplay},${tags},${r.ssCategoryDisplay}`;
-  });
-  return [header, ...lines].join("\n");
-}
 
 function downloadCsv(csv: string, filename: string) {
   const blob = new Blob([csv], { type: "text/csv" });
@@ -295,7 +286,7 @@ export function StepCombinedSummary({
 
   const handleDownloadUnprocessed = useCallback(() => {
     if (unprocessedRows.length === 0) return;
-    downloadCsv(rowsToCsv(unprocessedRows), "unprocessed_expenses.csv");
+    downloadCsv(combinedRowsToCsv(unprocessedRows), "unprocessed_expenses.csv");
   }, [unprocessedRows]);
 
   const progressPercent =
@@ -448,7 +439,7 @@ export function StepCombinedSummary({
                 missingSplitSmartTag
               }
             >
-              {submitting ? "Submitting…" : "Submit all"}
+              {submitting ? "Submitting…" : rowsToSubmit.length === 1 ? "Submit expense" : "Submit all"}
             </Button>
           </>
         )}
@@ -457,7 +448,7 @@ export function StepCombinedSummary({
             <Button
               variant="contained"
               onClick={() =>
-                downloadCsv(rowsToCsv(rows), "submitted_draft.csv")
+                downloadCsv(combinedRowsToCsv(rows), "submitted_draft.csv")
               }
             >
               Download CSV

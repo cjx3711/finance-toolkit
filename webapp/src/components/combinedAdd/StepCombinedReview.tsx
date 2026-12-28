@@ -4,6 +4,7 @@ import {
   Button,
   ButtonBase,
   Checkbox,
+  Switch,
   Chip,
   Dialog,
   DialogTitle,
@@ -17,6 +18,7 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
+import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import { EditCombinedCsvDialog } from "./EditCombinedCsvDialog";
 import EditIcon from "@mui/icons-material/Edit";
@@ -49,7 +51,9 @@ interface StepCombinedReviewProps {
   canRedo: boolean;
   editorBuffer: CombinedEditorBuffer | null;
   rows: CombinedRow[];
-  selectedIds: Set<string>;
+  includedIds: Set<string>;
+  bulkIds: Set<string>;
+  onAdd: (afterId: string | null) => void;
   categories: ToshlCategory[];
   allTags: ToshlTag[];
   ssCategories: SsCategory[];
@@ -78,6 +82,7 @@ const editableTextSx = {
 
 interface CombinedReviewRowProps {
   row: CombinedRow;
+  isIncluded: boolean;
   isSelected: boolean;
   categoryOptions: Option<string>[];
   tagOptions: Option<string>[];
@@ -92,6 +97,7 @@ interface CombinedReviewRowProps {
 
 const CombinedReviewRow = memo(function CombinedReviewRow({
   row,
+  isIncluded,
   isSelected,
   categoryOptions,
   tagOptions,
@@ -106,7 +112,16 @@ const CombinedReviewRow = memo(function CombinedReviewRow({
   const { currencyDecimals } = useUserAccounts();
 
   return (
-    <Paper variant="outlined" sx={{ p: 1.5, opacity: isSelected ? 1 : 0.55 }}>
+    <Paper
+      id={`review-${row._id}`}
+      variant="outlined"
+      sx={{
+        p: 1.5,
+        borderColor: isSelected ? "primary.main" : "divider",
+        bgcolor: isSelected ? "action.selected" : "background.paper",
+        scrollMarginBottom: 150,
+      }}
+    >
       {/* Line 1: Toshl row — three chunks that each wrap as a unit so the
           layout collapses cleanly on narrow / mobile screens. */}
       <Box
@@ -127,11 +142,28 @@ const CombinedReviewRow = memo(function CombinedReviewRow({
           sx={{ flex: "1 1 320px", minWidth: 0 }}
         >
           <Checkbox
-            inputProps={{ "aria-label": `Include ${row.description}` }}
+            inputProps={{ "aria-label": `Select ${row.description}` }}
             checked={isSelected}
             onChange={() => dispatch({ type: "TOGGLE_SELECT", id: row._id })}
             sx={{ p: 0.5 }}
           />
+          <Tooltip
+            title={
+              isIncluded ? "Exclude from submission" : "Include in submission"
+            }
+          >
+            <Switch
+              size="small"
+              inputProps={{
+                role: "switch",
+                "aria-label": `Include ${row.description}`,
+              }}
+              checked={isIncluded}
+              onChange={(_, included) =>
+                dispatch({ type: "SET_INCLUDED", ids: [row._id], included })
+              }
+            />
+          </Tooltip>
           <ButtonBase
             onClick={() => onEditDate(row)}
             aria-label={`Edit date: ${row.date}`}
@@ -142,7 +174,9 @@ const CombinedReviewRow = memo(function CombinedReviewRow({
           <ButtonBase
             onClick={() => onEditDescription(row)}
             aria-label={
-              row.description ? `Edit description: ${row.description}` : "Add description"
+              row.description
+                ? `Edit description: ${row.description}`
+                : "Add description"
             }
             title={row.description}
             sx={{
@@ -205,7 +239,7 @@ const CombinedReviewRow = memo(function CombinedReviewRow({
                 {...params}
                 variant="standard"
                 placeholder={row.toshlCategoryDisplay || "Toshl category"}
-                error={isSelected && row.toshlCategoryId === null}
+                error={isIncluded && row.toshlCategoryId === null}
               />
             )}
           />
@@ -264,30 +298,34 @@ const CombinedReviewRow = memo(function CombinedReviewRow({
             </Stack>
           </Box>
 
-          {(row.matchStatus !== "full" ||
-            (row.splitsmartEnabled &&
-              (!validSplit(row) || row.ssCategoryId === null))) && (
-            <Chip
-              label={
-                row.matchStatus === "none"
-                  ? "Unmatched"
-                  : row.matchStatus === "partial"
-                    ? "Partial match"
-                    : "SplitSmart incomplete"
-              }
-              color="warning"
-              size="small"
-            />
-          )}
+          {!isIncluded && <Chip label="Excluded" size="small" />}
+          {isIncluded &&
+            (row.matchStatus !== "full" ||
+              (row.splitsmartEnabled &&
+                (!validSplit(row) || row.ssCategoryId === null))) && (
+              <Chip
+                label={
+                  row.matchStatus === "none"
+                    ? "Unmatched"
+                    : row.matchStatus === "partial"
+                      ? "Partial match"
+                      : "SplitSmart incomplete"
+                }
+                color="warning"
+                size="small"
+              />
+            )}
         </Box>
 
         {/* SplitSmart toggle chunk */}
         <FormControlLabel
           sx={{ m: 0, ml: "auto" }}
           control={
-            <Checkbox
+            <Switch
+              size="small"
+              inputProps={{ role: "switch" }}
               checked={row.splitsmartEnabled}
-              disabled={!isSelected}
+              disabled={!isIncluded}
               onChange={() =>
                 dispatch({ type: "TOGGLE_SPLITSMART", id: row._id })
               }
@@ -321,7 +359,7 @@ const CombinedReviewRow = memo(function CombinedReviewRow({
           <SplitEditor
             row={row}
             options={friendOptions}
-            selected={isSelected}
+            selected={isIncluded}
             dispatch={dispatch}
           >
             <Autocomplete
@@ -365,7 +403,9 @@ export function StepCombinedReview({
   canRedo,
   editorBuffer,
   rows,
-  selectedIds,
+  includedIds,
+  bulkIds,
+  onAdd,
   categories,
   allTags,
   ssCategories,
@@ -375,7 +415,8 @@ export function StepCombinedReview({
   const { currencyDecimals } = useUserAccounts();
   const [removeRow, setRemoveRow] = useState<CombinedRow | null>(null);
   const dateEditor = editorBuffer?.kind === "date" ? editorBuffer : null;
-  const isDateValid = dateEditor !== null && isValidCombinedDate(dateEditor.value);
+  const isDateValid =
+    dateEditor !== null && isValidCombinedDate(dateEditor.value);
   const editDescriptionRow =
     editorBuffer?.kind === "description"
       ? rows.find((row) => row._id === editorBuffer.id)
@@ -410,31 +451,30 @@ export function StepCombinedReview({
     [friends],
   );
 
-  const selectedRows = useMemo(
-    () => rows.filter((r) => selectedIds.has(r._id)),
-    [rows, selectedIds],
+  const includedRows = useMemo(
+    () => rows.filter((r) => includedIds.has(r._id)),
+    [rows, includedIds],
   );
 
   const totalsByCurrency = useMemo(() => {
     const selMap = new Map<string, number>();
-    for (const r of selectedRows) {
+    for (const r of includedRows) {
       selMap.set(r.currency, (selMap.get(r.currency) ?? 0) + r.amount);
     }
     return selMap;
-  }, [selectedRows]);
+  }, [includedRows]);
 
   const ratesToUSD = useReviewRates(rows);
 
-  // A selected row is incomplete if it has no Toshl category, or it is marked
+  // An included row is incomplete if it has no Toshl category, or it is marked
   // for SplitSmart but is missing a friend or SplitSmart category.
   const hasIncomplete = useMemo(() => {
-    return selectedRows.some(
+    return includedRows.some(
       (r) =>
         r.toshlCategoryId === null ||
-        (r.splitsmartEnabled &&
-          (!validSplit(r) || r.ssCategoryId === null)),
+        (r.splitsmartEnabled && (!validSplit(r) || r.ssCategoryId === null)),
     );
-  }, [selectedRows]);
+  }, [includedRows]);
 
   // Stable callbacks so the memoized rows don't re-render when sibling state
   // (e.g. the edit modals) changes.
@@ -468,88 +508,126 @@ export function StepCombinedReview({
     [dispatch],
   );
 
-  const splitsmartSelectedCount = selectedRows.filter(
+  const splitsmartSelectedCount = includedRows.filter(
     (r) => r.splitsmartEnabled,
   ).length;
-  const closeEditor = () => dispatch({ type: "SET_EDITOR_BUFFER", buffer: null });
+  const closeEditor = () =>
+    dispatch({ type: "SET_EDITOR_BUFFER", buffer: null });
 
   return (
     <Stack spacing={2}>
+      {rows.length === 0 ? (
+        <Paper variant="outlined" sx={{ py: 5, px: 2 }}>
+          <Stack alignItems="center" textAlign="center" spacing={1}>
+            <ReceiptLongIcon color="primary" fontSize="large" />
+            <Typography variant="h6" component="h2">
+              No expenses yet
+            </Typography>
+            <Typography color="text.secondary" variant="body2">
+              Add one or more expenses manually or import a CSV. You can mix
+              both in this draft.
+            </Typography>
+          </Stack>
+        </Paper>
+      ) : (
+        <>
+          <Box sx={{ p: 1.5, bgcolor: "action.hover", borderRadius: 1 }}>
+            <Typography variant="subtitle2" gutterBottom>
+              {formatNumber(includedIds.size)} of {formatNumber(rows.length)}{" "}
+              included · {formatNumber(splitsmartSelectedCount)} also to
+              SplitSmart
+            </Typography>
+            <Stack direction="row" gap={3} flexWrap="wrap">
+              {Array.from(totalsByCurrency.entries()).map(([curr, amt]) => (
+                <Typography key={curr} variant="body2">
+                  {curr}: {formatAmount(amt, curr, currencyDecimals)}
+                </Typography>
+              ))}
+            </Stack>
+            {ratesToUSD && (
+              <Typography variant="body2" sx={{ mt: 0.5, fontWeight: 500 }}>
+                Estimated total (USD):{" "}
+                {formatTotalUSD(totalsByCurrency, ratesToUSD)}
+              </Typography>
+            )}
+          </Box>
+
+          <Stack direction="row" alignItems="center" flexWrap="wrap" gap={1}>
+            <FormControlLabel
+              sx={{ ml: 0 }}
+              control={
+                <Checkbox
+                  checked={bulkIds.size === rows.length}
+                  indeterminate={bulkIds.size > 0 && bulkIds.size < rows.length}
+                  onChange={(_, checked) =>
+                    dispatch({ type: checked ? "SELECT_ALL" : "DESELECT_ALL" })
+                  }
+                />
+              }
+              label="Select all"
+            />
+            <Typography variant="body2" color="text.secondary">
+              Check rows to edit together. Use the switch beside the date to
+              include an expense.
+            </Typography>
+          </Stack>
+          <Stack spacing={1.5}>
+            {rows.map((row) => (
+              <CombinedReviewRow
+                key={row._id}
+                row={row}
+                isIncluded={includedIds.has(row._id)}
+                isSelected={bulkIds.has(row._id)}
+                categoryOptions={categoryOptions}
+                tagOptions={tagOptions}
+                ssCategoryOptions={ssCategoryOptions}
+                friendOptions={friendOptions}
+                dispatch={dispatch}
+                onRemove={setRemoveRow}
+                onEditDate={handleEditDate}
+                onEditDescription={handleEditDescription}
+                onEditAmount={handleEditAmount}
+              />
+            ))}
+          </Stack>
+
+          <Stack direction="row" gap={1} flexWrap="wrap">
+            <Button
+              variant="contained"
+              onClick={() => dispatch({ type: "SET_STEP", step: 2 })}
+              disabled={includedIds.size === 0 || hasIncomplete}
+            >
+              Continue
+            </Button>
+          </Stack>
+
+          {includedIds.size === 0 && (
+            <Typography variant="body2" color="error">
+              Please include at least one expense to continue.
+            </Typography>
+          )}
+          {includedIds.size > 0 && hasIncomplete && (
+            <Typography variant="body2" color="error">
+              Every included row needs a Toshl category, and every SplitSmart
+              row needs a SplitSmart category, at least one friend and a valid
+              split.
+            </Typography>
+          )}
+        </>
+      )}
       <CombinedActionToolbar
         canUndo={canUndo}
         canRedo={canRedo}
-        selectedCount={selectedIds.size}
+        selectedIds={bulkIds}
+        onAdd={onAdd}
         rows={rows}
-        selectedIds={selectedIds}
+        includedIds={includedIds}
         categories={categories}
         allTags={allTags}
         ssCategories={ssCategories}
         friends={friends}
         dispatch={dispatch}
       />
-
-      <Box sx={{ p: 1.5, bgcolor: "action.hover", borderRadius: 1 }}>
-        <Typography variant="subtitle2" gutterBottom>
-          {formatNumber(selectedIds.size)} of {formatNumber(rows.length)} selected ·{" "}
-          {formatNumber(splitsmartSelectedCount)} also to SplitSmart
-        </Typography>
-        <Stack direction="row" gap={3} flexWrap="wrap">
-          {Array.from(totalsByCurrency.entries()).map(([curr, amt]) => (
-            <Typography key={curr} variant="body2">
-              {curr}: {formatAmount(amt, curr, currencyDecimals)}
-            </Typography>
-          ))}
-        </Stack>
-        {ratesToUSD && (
-          <Typography variant="body2" sx={{ mt: 0.5, fontWeight: 500 }}>
-            Estimated total (USD): {formatTotalUSD(totalsByCurrency, ratesToUSD)}
-          </Typography>
-        )}
-      </Box>
-
-      <Stack spacing={1.5}>
-        {rows.map((row) => (
-          <CombinedReviewRow
-            key={row._id}
-            row={row}
-            isSelected={selectedIds.has(row._id)}
-            categoryOptions={categoryOptions}
-            tagOptions={tagOptions}
-            ssCategoryOptions={ssCategoryOptions}
-            friendOptions={friendOptions}
-            dispatch={dispatch}
-            onRemove={setRemoveRow}
-            onEditDate={handleEditDate}
-            onEditDescription={handleEditDescription}
-            onEditAmount={handleEditAmount}
-          />
-        ))}
-      </Stack>
-
-      <Stack direction="row" spacing={2}>
-        <Button onClick={() => dispatch({ type: "SET_STEP", step: 0 })}>
-          Back
-        </Button>
-        <Button
-          variant="contained"
-          onClick={() => dispatch({ type: "SET_STEP", step: 2 })}
-          disabled={selectedIds.size === 0 || hasIncomplete}
-        >
-          Continue
-        </Button>
-      </Stack>
-
-      {selectedIds.size === 0 && (
-        <Typography variant="body2" color="error">
-          Please select at least one expense to continue.
-        </Typography>
-      )}
-      {selectedIds.size > 0 && hasIncomplete && (
-        <Typography variant="body2" color="error">
-          Every selected row needs a Toshl category, and every SplitSmart row
-          needs a SplitSmart category, at least one friend and a valid split.
-        </Typography>
-      )}
 
       <Dialog
         open={removeRow !== null}
@@ -633,7 +711,9 @@ export function StepCombinedReview({
                 label="Date"
                 placeholder="yyyy-mm-dd"
                 helperText={
-                  isDateValid ? "yyyy-mm-dd" : "Enter a valid date in yyyy-mm-dd format."
+                  isDateValid
+                    ? "yyyy-mm-dd"
+                    : "Enter a valid date in yyyy-mm-dd format."
                 }
                 error={!isDateValid && dateEditor.value.length >= 10}
                 value={dateEditor.value}

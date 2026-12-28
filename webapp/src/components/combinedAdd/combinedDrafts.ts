@@ -39,6 +39,7 @@ export function emptyCollection(): DraftCollection {
 
 export function serializeDrafts(collection: DraftCollection): string {
   return JSON.stringify(collection, (_key, value: unknown) => {
+    if (_key === "bulkIds") return undefined;
     if (value instanceof Set) return [...value];
     if (value instanceof Map) return [...value.entries()];
     return value;
@@ -69,7 +70,8 @@ function isRow(value: unknown): value is CombinedRow {
     ["toshlCategoryId", "friendId"].every(
       (key) => value[key] === null || typeof value[key] === "string",
     ) &&
-    (value.friendPayerId === undefined || typeof value.friendPayerId === "string") &&
+    (value.friendPayerId === undefined ||
+      typeof value.friendPayerId === "string") &&
     (value.additionalFriends === undefined ||
       (Array.isArray(value.additionalFriends) &&
         value.additionalFriends.every(
@@ -167,6 +169,12 @@ export function deserializeDrafts(raw: string): DraftCollection {
       editorBuffer !== null &&
       (!isObject(editorBuffer) ||
         !(
+          (editorBuffer.kind === "expense" &&
+            (editorBuffer.afterId === null ||
+              state.rows.some((row) => row._id === editorBuffer.afterId)) &&
+            typeof editorBuffer.addAnother === "boolean" &&
+            isRow(editorBuffer.row) &&
+            typeof editorBuffer.amount === "string") ||
           (editorBuffer.kind === "csv" &&
             typeof editorBuffer.value === "string") ||
           (typeof editorBuffer.id === "string" &&
@@ -209,7 +217,11 @@ export function deserializeDrafts(raw: string): DraftCollection {
         duplicateCheckedIds: submission
           ? new Set(state.duplicateCheckedIds)
           : new Set(),
-        activeStep: submission ? 3 : state.activeStep === 0 ? 0 : 1,
+        activeStep: submission
+          ? 3
+          : state.activeStep === 0 && state.csvText && !editorBuffer
+            ? 0
+            : 1,
         submission: submission as CombinedAddState["submission"],
       },
     };

@@ -58,9 +58,8 @@ export function EditCombinedCsvDialog({
         <Stack spacing={2} sx={{ pt: 1 }}>
           <Alert severity="info">
             Edit any row, add new lines, or delete lines to remove expenses.
-            Keep each existing row_id to retain its selection and SplitSmart
-            settings; leave row_id blank for new rows. Saving sorts all rows by
-            date, oldest first.
+            Keep each row_id to retain inclusion and SplitSmart settings. Leave
+            it blank for new rows. Saving keeps the order shown here.
           </Alert>
           <TextField
             label="Edit CSV content"

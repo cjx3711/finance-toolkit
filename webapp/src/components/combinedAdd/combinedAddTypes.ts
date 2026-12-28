@@ -10,7 +10,11 @@ import {
   SplitSmartExpense,
   SsCategory,
 } from "../splitsmartBulkAdd/splitsmartBulkAddTypes";
-import type { SplitSettings } from "../splitsmartBulkAdd/split";
+import type {
+  SplitSettings,
+  FriendOption,
+  SplitType,
+} from "../splitsmartBulkAdd/split";
 import { formatNumber } from "../../formatNumber";
 
 // --- Types ---
@@ -34,9 +38,69 @@ export type CombinedRow = SplitSettings & {
   ssCategoryDisplay: string;
 };
 
+export type CombinedBulkEdit = {
+  category?: { id: string; label: string };
+  tags?: BulkTagEntry[];
+  splitsmartEnabled?: boolean;
+  ssCategory?: { id: number; label: string };
+  friends?: FriendOption[];
+  splitType?: SplitType;
+};
+
+const defaultSplit = {
+  splitsmartEnabled: false,
+  friendId: null,
+  friendDisplay: "",
+  splitType: "i_paid_50_50",
+  customPayer: "me",
+  myShares: 1,
+  theirShares: 1,
+} as const;
+
+export function newExpense(date: string): CombinedRow {
+  return {
+    ...defaultSplit,
+    _id: crypto.randomUUID(),
+    date,
+    description: "",
+    amount: 0,
+    currency: "SGD",
+    toshlCategoryId: null,
+    toshlCategoryDisplay: "",
+    tags: [],
+    matchStatus: "none",
+    ssCategoryId: null,
+    ssCategoryDisplay: "",
+  };
+}
+
 export type CombinedAddStep = 0 | 1 | 2 | 3;
 
+export type ExpenseBuffer = {
+  kind: "expense";
+  row: CombinedRow;
+  amount: string;
+  afterId: string | null;
+  addAnother: boolean;
+};
+
+export function expenseBuffer(
+  date: string,
+  currency: string,
+  afterId: string | null,
+  addAnother = false,
+): ExpenseBuffer {
+  return {
+    kind: "expense",
+    row: { ...newExpense(date), currency },
+    amount: "",
+    afterId,
+    addAnother,
+  };
+}
+
 export type CombinedEditorBuffer =
+  | ExpenseBuffer
   | { kind: "csv"; value: string }
   | { kind: "date" | "description"; id: string; value: string }
   | { kind: "amount"; id: string; amount: string; currency: string };
@@ -61,8 +125,8 @@ export type CombinedAddState = {
   activeStep: CombinedAddStep;
   csvText: string;
   rows: CombinedRow[];
-  // Master selection = include the row's Toshl entry. SplitSmart can only be
-  // enabled on a selected row.
+  // Keep the v1 draft field name for inclusion. Bulk selection is temporary.
+  bulkIds: Set<string>;
   selectedIds: Set<string>;
   promptModalOpen: boolean;
   parseErrors: string[];
@@ -305,7 +369,7 @@ export function parseCsvToCombinedRows(
     });
 
     // SplitSmart side — always pre-fill the category; the row is only sent to
-    // SplitSmart if the user ticks its checkbox in the review step.
+    // SplitSmart if the user enables sharing in the review step.
     let ssCategoryId: number | null = null;
     let ssCategoryDisplay = "";
     if (ssCategoryVal) {
@@ -330,15 +394,7 @@ export function parseCsvToCombinedRows(
     }
     if (id) seenIds.add(id);
     const row: CombinedRow = {
-      ...(original ?? {
-        splitsmartEnabled: false,
-        friendId: null,
-        friendDisplay: "",
-        splitType: "i_paid_50_50",
-        customPayer: "me",
-        myShares: 1,
-        theirShares: 1,
-      }),
+      ...(original ?? defaultSplit),
       _id: original?._id ?? crypto.randomUUID(),
       date,
       description,
@@ -371,5 +427,5 @@ export function parseCsvToCombinedRows(
     errors.push("No valid data rows found.");
   }
 
-  return { rows: sortCombinedRows(rows), errors };
+  return { rows: editingRows ? rows : sortCombinedRows(rows), errors };
 }

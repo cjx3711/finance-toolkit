@@ -226,3 +226,10 @@ export function toExpenseBody(
     ...(extra ? { extra } : {}),
   };
 }
+
+export const presets: { value: SplitType; label: string }[] = [
+  { value: "i_paid_50_50", label: "Equal · I paid" },
+  { value: "they_paid_50_50", label: "Equal · friend paid" },
+  { value: "they_owe_me_all", label: "Friends owe me all" },
+  { value: "i_owe_them_all", label: "I owe it all" },
+];

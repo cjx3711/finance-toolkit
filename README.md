@@ -3,8 +3,8 @@
 A webapp for getting expenses into [Toshl](https://toshl.com) with as little
 manual typing as possible. Four tools:
 
-- **Add to Toshl + SplitSmart** — one CSV, one pass: shared rows create the
-  SplitSmart expense and a matching Toshl entry for your share.
+- **Add to Toshl + SplitSmart** — enter expenses manually or import a CSV.
+  Shared bills create a SplitSmart expense and a Toshl entry for your share.
 - **SplitSmart to Toshl** — the original sync: walk a friend's expenses and add
   your share of each to Toshl.
 - **Bulk Add to Toshl** — paste a CSV of your own expenses.
@@ -19,16 +19,33 @@ In either SplitSmart import tool, use **Split with** during review to choose
 one or more friends. The default splits the bill equally with you as payer.
 Choose **Custom shares** to select the payer and change individual weights.
 For example, 1, 2 and 1 split an $84 bill into $21, $42 and $21. A zero
-weight excludes that person from the cost. To reuse a list of friends across
-selected rows, choose **Set friends** and **Apply**.
+weight excludes that person from the cost.
 
 Each shared row creates one SplitSmart expense. The combined tool records only
 your portion in Toshl and skips that entry when your portion is zero.
 
+## Adding expenses to Toshl + SplitSmart
+
+Choose **Add expenses** on the home page. The floating toolbar offers
+**Add manually** and **Import CSV** in the same draft. Use **Add and close** to save one bill.
+Check **Add another** to save each bill immediately to the draft and keep
+the form open with the same date and currency. Unfinished entries survive
+a reload. Closing the form leaves previously added expenses in the draft.
+
+The switch beside each date controls inclusion. Turning it off disables
+sharing for that row. Checkboxes temporarily select rows for editing.
+**Deselect all** clears the checkboxes and leaves the switches alone.
+
+With rows checked, **Add below** inserts expenses after the last checked row
+in the list and starts with that row's date and currency. **Edit selected**
+can change categories, add tags, and set sharing, friends and splits together.
+Each manual addition or batch edit takes one **Undo**. The three-dot menu offers
+more actions, including selection by category or tag, CSV editing and sorting.
+
 ## Combined import drafts
 
 The **Add to Toshl + SplitSmart** editor automatically saves named drafts in
-this browser's localStorage, including pasted CSV, row edits, selections,
+this browser's localStorage, including pasted CSV, row edits, inclusion switches,
 SplitSmart settings, and unfinished description/amount dialogs. Reloading or
 returning to the tool opens the active draft. Duplicate checks run again when
 you resume editing.
@@ -39,10 +56,10 @@ draft choices; replacement retains the previous draft as a backup. Invalid
 CSV and cancelling an import leave existing rows intact. **Download backup**
 exports the draft collection as JSON. Storage failures are shown in the editor.
 
-Imports are sorted by date, oldest first, including additions to an existing
-draft. **Edit CSV** in the review toolbar opens the current rows for direct
-editing. Keep `row_id` values to preserve selections and SplitSmart settings;
-leave them blank for new rows. Save validates the entire CSV before applying
+Each imported CSV batch is sorted by date and appended to the draft.
+Existing rows stay in place until you choose **Sort by date**.
+**Edit CSV** opens the current rows for direct editing. Keep `row_id` values
+to preserve inclusion and SplitSmart settings. Leave them blank for new rows. Save validates the entire CSV before applying
 changes, and unfinished CSV edits survive a reload. Each row also has a
 **Remove** icon with a confirmation dialog. **Undo** and **Redo** restore review
 changes, including removed rows and their settings. Each draft retains its last
